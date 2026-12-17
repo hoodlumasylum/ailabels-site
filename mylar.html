@@ -120,6 +120,18 @@
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2l1.5 6.4L20 10l-6.5 1.6L12 18l-1.5-6.4L4 10l6.5-1.6L12 2z"/></svg>
                 <span id="generate-label">Generate with AI</span>
               </button>
+              <form class="mylar-pass" id="ai-pass" hidden autocomplete="off">
+                <label class="field" for="ai-pass-input">
+                  <span>AI password</span>
+                  <input id="ai-pass-input" type="password" autocomplete="off" placeholder="Enter the AI password">
+                </label>
+                <p class="mylar-pass-msg" id="ai-pass-msg" hidden role="alert"></p>
+                <div class="mylar-row">
+                  <button class="btn btn-primary btn-small" id="ai-pass-go" type="submit">Unlock AI</button>
+                  <button class="btn btn-ghost btn-small" id="ai-pass-cancel" type="button">Cancel</button>
+                </div>
+                <p class="hint">The AI generator is password protected. You can still upload your own design or logo without it.</p>
+              </form>
               <div class="mylar-error" id="ai-error" hidden role="alert">
                 <p id="ai-error-text">The AI image service didn't respond.</p>
                 <div class="mylar-row">
@@ -127,7 +139,7 @@
                   <button class="btn btn-ghost btn-small" id="ai-fallback" type="button">Use a built-in design</button>
                 </div>
               </div>
-              <p class="hint">AI artwork is made by GrexLabs AI, a free online image service, and usually takes about a minute. Your description is sent to it; your logo stays on your device.</p>
+              <p class="hint">AI artwork is made with ChatGPT (OpenAI) through the AI LABELS server, with GrexLabs AI as a backup. Your description is sent to it; your logo stays on your device.</p>
             </div>
 
             <div class="mylar-step" id="logo-place-step">
@@ -198,9 +210,21 @@
                 <legend>View</legend>
                 <div class="seg" role="group" aria-label="View" id="views">
                   <button type="button" data-view="front" aria-pressed="true">Front</button>
+                  <button type="button" data-view="back" aria-pressed="false">Back</button>
+                  <button type="button" data-view="both" aria-pressed="false">Both</button>
                   <button type="button" data-view="angle" aria-pressed="false">Angle</button>
                 </div>
               </fieldset>
+            </div>
+            <div class="mylar-back-fields" id="back-fields" hidden>
+              <label class="field" for="back-desc">
+                <span>Back: product description</span>
+                <input id="back-desc" type="text" maxlength="160" placeholder="Taken from your description above" autocomplete="off">
+              </label>
+              <label class="field" for="back-details">
+                <span>Back: ingredients / details</span>
+                <textarea id="back-details" rows="3" maxlength="260" placeholder="Ingredients: cocoa, sugar, milk. Store in a cool, dry place. Best before: see pack. Net weight: 250 g."></textarea>
+              </label>
             </div>
             <label class="checkline mylar-check"><input id="watermark" type="checkbox" checked><span>AI LABELS watermark on the preview</span></label>
           </div>
@@ -293,7 +317,9 @@
     <button id="toast-view" type="button" hidden>View</button>
   </div>
 
+  <script src="js/qrcode.js"></script>
   <script src="js/main.js"></script>
+  <script src="js/mylar-endpoint.js"></script>
   <script src="js/mylar.js"></script>
 </body>
 </html>

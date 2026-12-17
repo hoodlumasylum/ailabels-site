@@ -186,3 +186,12 @@
 }
 
 .mylar-time { font-size: 0.8rem; color: var(--soft); font-weight: 600; }
+
+.mylar-back-fields { display: grid; gap: 10px; padding: 12px; border-radius: 14px; background: rgba(232,184,74,0.06); border: 1px dashed rgba(232,184,74,0.45); }
+.mylar-back-fields[hidden] { display: none; }
+#back-desc, #back-details { width: 100%; padding: 10px 12px; border-radius: 12px; background: rgba(7,4,20,0.6); border: 1px solid var(--line); color: var(--ink); }
+.mylar-pass { display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: rgba(124,58,237,0.12); border: 1px solid rgba(168,140,255,0.45); }
+.mylar-pass[hidden] { display: none; }
+.mylar-pass input { width: 100%; padding: 10px 12px; border-radius: 12px; background: rgba(7,4,20,0.6); border: 1px solid var(--line); color: var(--ink); }
+.mylar-pass-msg { color: #fecdd3; font-weight: 700; }
+.mylar-pass-msg[hidden] { display: none; }

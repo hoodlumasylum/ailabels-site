@@ -1,6 +1,6 @@
 /* AI LABELS — Mylar Bag Preview.
    Everything renders in the browser. The only network call is the optional
-   AI artwork request to GrexLabs AI (no key). The user's logo never leaves the device. */
+   AI artwork via the AI LABELS proxy (OpenAI / ChatGPT image generation), falling back to GrexLabs AI. The user's logo never leaves the device. The user's logo never leaves the device. */
 (function () {
   "use strict";
 
@@ -14,6 +14,10 @@
   var dctx = design.getContext("2d", { willReadFrequently: true });
   var art = document.createElement("canvas"); art.width = DW; art.height = DH; // printed design incl. watermark
   var actx = art.getContext("2d");
+  var backDesign = document.createElement("canvas"); backDesign.width = DW; backDesign.height = DH;
+  var bctx = backDesign.getContext("2d", { willReadFrequently: true });
+  var backArt = document.createElement("canvas"); backArt.width = DW; backArt.height = DH;
+  var bax = backArt.getContext("2d");
 
   var SAMPLES = [
     { src: "assets/mylar/sample-gold-sweets.jpg", name: "Golden Sweets" },
@@ -44,7 +48,9 @@
     aiPicked: false,
     size: "large",
     view: "front",
-    watermark: true
+    watermark: true,
+    promptText: "",
+    backDetails: ""
   };
 
   var logoImg = new Image();
@@ -232,12 +238,187 @@
     x.restore();
   }
 
+
+  /* ---------- back of the pack ---------- */
+  function wrapText(x, text, maxW, maxLines) {
+    var words = String(text || "").split(/\s+/).filter(Boolean), lines = [], line = "";
+    for (var i = 0; i < words.length; i++) {
+      var test = line ? line + " " + words[i] : words[i];
+      if (x.measureText(test).width > maxW && line) { lines.push(line); line = words[i]; }
+      else line = test;
+    }
+    if (line) lines.push(line);
+    if (maxLines && lines.length > maxLines) {
+      lines = lines.slice(0, maxLines);
+      var last = lines[maxLines - 1];
+      while (last.length > 1 && x.measureText(last + "…").width > maxW) last = last.slice(0, -1);
+      lines[maxLines - 1] = last + "…";
+    }
+    return lines;
+  }
+
+  function drawBarcode(x, cx, y, w, h, digits) {
+    var left = cx - w / 2;
+    x.fillStyle = "#ffffff";
+    x.fillRect(left - 10, y - 8, w + 20, h + 34);
+    // deterministic pseudo EAN-style bars from the digits
+    var seed = 0; for (var i = 0; i < digits.length; i++) seed = (seed * 31 + digits.charCodeAt(i)) >>> 0;
+    function rnd() { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; }
+    var units = [];
+    units.push(1, 0, 1);
+    for (var k = 0; k < 46; k++) { units.push(rnd() > 0.5 ? 1 : 0); if (k === 22) units.push(0, 1, 0, 1, 0); }
+    units.push(1, 0, 1);
+    var uw = w / units.length;
+    x.fillStyle = "#111111";
+    for (var u = 0; u < units.length; u++) {
+      if (!units[u]) continue;
+      var guard = u < 3 || u > units.length - 4 || (u >= 24 && u <= 28);
+      x.fillRect(left + u * uw, y, Math.max(1, uw * 0.9), guard ? h + 8 : h);
+    }
+    x.fillStyle = "#111111";
+    x.font = "500 20px Sora, sans-serif";
+    x.textAlign = "center"; x.textBaseline = "top";
+    try { x.letterSpacing = "3px"; } catch (e) {}
+    x.fillText(digits.replace(/(\d)(\d{6})(\d{6})/, "$1 $2 $3"), cx, y + h + 10);
+    try { x.letterSpacing = "0px"; } catch (e) {}
+  }
+
+  function drawQR(x, left, top, size, text) {
+    x.fillStyle = "#ffffff";
+    x.fillRect(left - 8, top - 8, size + 16, size + 16);
+    try {
+      if (typeof qrcode === "undefined") throw new Error("no qr");
+      qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
+      var qr = qrcode(0, "M");
+      qr.addData(text);
+      qr.make();
+      var n = qr.getModuleCount(), m = size / n;
+      x.fillStyle = "#111111";
+      for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (qr.isDark(r, c)) x.fillRect(left + c * m, top + r * m, m + 0.3, m + 0.3);
+    } catch (e) {
+      x.fillStyle = "#111111"; x.fillRect(left, top, size, size);
+    }
+  }
+
+  function drawRecycle(x, cx, cy, r) {
+    x.save();
+    x.translate(cx, cy - r * 0.1);
+    x.fillStyle = "#1f8a45";
+    x.font = Math.round(r * 2.1) + "px 'Segoe UI Symbol', 'Noto Sans Symbols 2', 'Noto Sans Symbols', 'DejaVu Sans', sans-serif";
+    x.textAlign = "center"; x.textBaseline = "middle";
+    x.fillText("\u267B", 0, 0);
+    x.restore();
+  }
+
+  function barcodeDigits() {
+    var src = (state.promptText || "ailabels") + "|" + (state.logo ? "logo" : "");
+    var h = 7; for (var i = 0; i < src.length; i++) h = (h * 33 + src.charCodeAt(i)) >>> 0;
+    var body = "50" + String(h % 100000000).padStart(8, "0");
+    var sum = 0; for (var k = 0; k < 12; k++) sum += Number(body[k]) * (k % 2 ? 3 : 1);
+    return body + String((10 - sum % 10) % 10);
+  }
+
+  function buildBackDesign() {
+    var x = bctx;
+    x.clearRect(0, 0, DW, DH);
+    // same artwork, toned down
+    x.drawImage(design, 0, 0);
+    x.fillStyle = "rgba(12, 8, 24, 0.58)";
+    x.fillRect(0, 0, DW, DH);
+
+    // clean label panel
+    var px = 70, py = 90, pw = DW - 140, ph = DH - 180;
+    x.save();
+    x.shadowColor = "rgba(0,0,0,0.45)"; x.shadowBlur = 30; x.shadowOffsetY = 10;
+    x.fillStyle = "#f8f5ee";
+    x.beginPath(); x.roundRect(px, py, pw, ph, 28); x.fill();
+    x.restore();
+    x.strokeStyle = "#d8b25a"; x.lineWidth = 4;
+    x.beginPath(); x.roundRect(px + 16, py + 16, pw - 32, ph - 32, 20); x.stroke();
+
+    var cx = DW / 2;
+    var y = py + 50;
+
+    // smaller logo (user's logo, or the AI Labels logo if none)
+    var logo = (state.tab === "logo" && state.mode !== "full") ? currentLogo() : null;
+    if (!logo) logo = wmLogo;
+    if (logo) {
+      var lw0 = logo.naturalWidth || logo.width, lh0 = logo.naturalHeight || logo.height;
+      var maxW = pw * 0.42, maxH = 130;
+      var sc = Math.min(maxW / lw0, maxH / lh0);
+      var lw = lw0 * sc, lh = lh0 * sc;
+      // if the logo is very light, put a dark plate behind it
+      x.drawImage(logo, cx - lw / 2, y, lw, lh);
+      y += lh + 26;
+    }
+
+    x.textAlign = "center"; x.textBaseline = "top";
+    x.fillStyle = "#1b1430";
+    x.font = "800 40px Sora, sans-serif";
+    x.fillText("PRODUCT DETAILS", cx, y);
+    y += 58;
+
+    // description from the prompt
+    var desc = (state.promptText || "").trim();
+    if (!desc) desc = state.mode === "full" ? "Your custom printed mylar pouch." : "Premium printed mylar stand-up pouch.";
+    else desc = desc.charAt(0).toUpperCase() + desc.slice(1) + (/[.!?]$/.test(desc) ? "" : ".");
+    x.font = "500 28px Sora, sans-serif";
+    x.fillStyle = "#3a3152";
+    var dl = wrapText(x, desc, pw - 110, 3);
+    dl.forEach(function (ln) { x.fillText(ln, cx, y); y += 38; });
+    y += 18;
+
+    x.strokeStyle = "rgba(27,20,48,0.18)"; x.lineWidth = 2;
+    x.beginPath(); x.moveTo(px + 60, y); x.lineTo(px + pw - 60, y); x.stroke();
+    y += 22;
+
+    // ingredients / details
+    var details = (state.backDetails || "").trim() || "Ingredients: see product label. Store in a cool, dry place. Best before: see pack. Net weight: 250 g.";
+    x.textAlign = "left";
+    x.fillStyle = "#1b1430";
+    x.font = "700 26px Sora, sans-serif";
+    x.fillText("Ingredients / details", px + 56, y);
+    y += 38;
+    x.font = "400 24px Sora, sans-serif";
+    x.fillStyle = "#3a3152";
+    String(details).split(/\n/).forEach(function (para) {
+      wrapText(x, para, pw - 112, 4).forEach(function (ln) { x.fillText(ln, px + 56, y); y += 33; });
+    });
+
+    // bottom row: barcode, QR, recycling
+    var rowY = py + ph - 250;
+    drawBarcode(x, px + 180, rowY + 30, 220, 110, barcodeDigits());
+    drawQR(x, px + pw - 290, rowY + 22, 130, "https://www.ailabels.co.uk/mylar.html");
+    x.fillStyle = "#3a3152"; x.font = "600 18px Sora, sans-serif"; x.textAlign = "center";
+    x.fillText("Scan me", px + pw - 225, rowY + 164);
+    drawRecycle(x, px + pw - 80, rowY + 84, 42);
+    x.fillStyle = "#1f6b3a"; x.font = "700 18px Sora, sans-serif";
+    x.fillText("Recycle", px + pw - 80, rowY + 140);
+
+    // made by line
+    x.fillStyle = "#1b1430";
+    x.font = "700 26px Sora, sans-serif";
+    x.textAlign = "center";
+    x.fillText("Made by AI Labels", cx, py + ph - 58);
+  }
+
+  function buildBackArt(withWatermark) {
+    bax.clearRect(0, 0, DW, DH);
+    bax.drawImage(backDesign, 0, 0);
+    if (withWatermark && wmLogo) drawWatermark(bax);
+  }
+
   /* ---------- pouch geometry ---------- */
   function pouchGeom() {
     var big = state.size === "large";
     var pw = big ? 640 : 500, ph = big ? 1060 : 800;
     var cx = state.view === "angle" ? W / 2 - 40 : W / 2;
     var top = (H - ph) / 2 - 20;
+    if (state.view === "both") {
+      var k = 0.74;
+      pw = pw * k; ph = ph * k;
+      top = (H - ph) / 2 - 10;
+    }
     return { x: cx - pw / 2, y: top, w: pw, h: ph, cx: cx };
   }
   function pouchPath(p, inset) {
@@ -359,7 +540,25 @@
 
   function drawScene(c, withWatermark) {
     paintBackground(c);
-    drawSceneBody(c, withWatermark);
+    if (state.view === "both") {
+      var p = pouchGeom();
+      var off = p.w / 2 + 18;
+      c.save(); c.translate(-off, 0); drawSceneBody(c, withWatermark, "front"); c.restore();
+      c.save(); c.translate(off, 0); drawSceneBody(c, withWatermark, "back"); c.restore();
+      c.save();
+      c.font = "700 30px Sora, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillStyle = "rgba(245,247,255,0.85)";
+      var ly = Math.min(H - 30, p.y + p.h + 44);
+      c.fillText("FRONT", W / 2 - off, ly);
+      c.fillText("BACK", W / 2 + off, ly);
+      c.restore();
+      if (withWatermark && wmLogo) {
+        var lw = 150, lh = lw * wmLogo.height / wmLogo.width;
+        c.save(); c.globalAlpha = 0.85; c.drawImage(wmLogo, W - lw - 26, 22, lw, lh); c.restore();
+      }
+      return;
+    }
+    drawSceneBody(c, withWatermark, state.view === "back" ? "back" : "front");
   }
   function paintBackground(c) {
     // studio background
@@ -371,7 +570,8 @@
     c.fillStyle = glow; c.fillRect(0, 0, W, H);
   }
 
-  function drawSceneBody(c, withWatermark) {
+  function drawSceneBody(c, withWatermark, side) {
+    side = side || "front";
     var p = pouchGeom();
     var angle = state.view === "angle";
 
@@ -421,13 +621,15 @@
 
     // printed design
     var pr = printRect(p);
-    buildArt(withWatermark);
+    var tex = art;
+    if (side === "back") { buildBackDesign(); buildBackArt(withWatermark); tex = backArt; }
+    else buildArt(withWatermark);
     c.save();
     c.clip(path);
     var clipPrint = new Path2D();
     clipPrint.rect(pr.x - 2, pr.y, pr.w + 4, pr.h);
     c.clip(clipPrint);
-    drawArtOnPouch(c, pr, art);
+    drawArtOnPouch(c, pr, tex);
     // print sits under the film: subtle darkening at the edges
     c.restore();
 
@@ -450,6 +652,17 @@
     c.beginPath(); c.moveTo(p.x, zy); c.lineTo(p.x + p.w, zy); c.stroke();
     c.strokeStyle = "rgba(0,0,0,0.35)"; c.lineWidth = 2;
     c.beginPath(); c.moveTo(p.x, zy + 5); c.lineTo(p.x + p.w, zy + 5); c.stroke();
+    // back seam: vertical fin seal down the middle of the back
+    if (side === "back") {
+      var seamTop = p.y + p.h * 0.125, seamBot = p.y + p.h * 0.925;
+      var seamW = Math.max(10, p.w * 0.035);
+      var sm = c.createLinearGradient(p.cx - seamW, 0, p.cx + seamW, 0);
+      sm.addColorStop(0, "rgba(0,0,0,0)"); sm.addColorStop(0.35, "rgba(0,0,0,0.28)");
+      sm.addColorStop(0.5, "rgba(255,255,255,0.16)"); sm.addColorStop(0.65, "rgba(0,0,0,0.30)"); sm.addColorStop(1, "rgba(0,0,0,0)");
+      c.fillStyle = sm; c.fillRect(p.cx - seamW, seamTop, seamW * 2, seamBot - seamTop);
+      c.strokeStyle = "rgba(0,0,0,0.30)"; c.lineWidth = 2;
+      for (var sy = seamTop + 6; sy < seamBot; sy += 9) { c.beginPath(); c.moveTo(p.cx - seamW * 0.45, sy); c.lineTo(p.cx + seamW * 0.45, sy); c.stroke(); }
+    }
     // bottom gusset curve
     c.strokeStyle = "rgba(0,0,0,0.28)"; c.lineWidth = 3;
     c.beginPath(); c.moveTo(p.x + 20, p.y + p.h * 0.925); c.quadraticCurveTo(p.cx, p.y + p.h * 0.965, p.x + p.w - 20, p.y + p.h * 0.925); c.stroke();
@@ -582,7 +795,7 @@
   function updateMeta() {
     var name = state.mode === "ai" ? "AI artwork" : state.bgName;
     if (state.tab === "logo" && state.logo && state.mode !== "full") name += " + your logo";
-    $("stage-meta").textContent = name + " · " + FINISH_NAMES[state.finish] + " · " + (state.size === "large" ? "Large" : "Small") + " · " + (state.view === "angle" ? "Angle view" : "Front view");
+    $("stage-meta").textContent = name + " · " + FINISH_NAMES[state.finish] + " · " + (state.size === "large" ? "Large" : "Small") + " · " + ({ angle: "Angle view", back: "Back view", both: "Front + back" }[state.view] || "Front view");
     bag.classList.toggle("can-drag", state.tab === "logo" && !!state.logo && state.mode !== "full");
   }
 
@@ -792,10 +1005,11 @@
       $("loading-bar").style.width = "4%";
       var steps = [
         [1200, "AI generating artwork…"],
-        [8000, "AI is painting your artwork. This usually takes about a minute."],
+        [6000, "ChatGPT is creating your artwork. This usually takes under a minute."],
         [25000, "Still working. Your logo will be placed automatically when it's ready."],
-        [45000, "Almost there. Thanks for waiting."],
-        [70000, "Taking a bit longer than usual. If it isn't ready by 90 seconds, a built-in design will be used."]
+        [50000, "Almost there. Thanks for waiting."],
+        [80000, "The backup AI service can take about a minute. Hang on…"],
+        [140000, "Nearly done. If the AI services don't finish, a built-in design will be used."]
       ];
       steps.forEach(function (st) { loadingTimers.push(setTimeout(function () { $("loading-text").textContent = st[1]; }, st[0])); });
       loadingTick = setInterval(function () {
@@ -826,6 +1040,97 @@
   }
 
   var AI_TIMEOUT_MS = 90000;
+  var OPENAI_TIMEOUT_MS = 100000;
+  // Proxy endpoint (holds the OpenAI key server-side). Set in js/mylar-endpoint.js.
+  var OPENAI_PROXY = (typeof window.AILABELS_AI_ENDPOINT === "string" && window.AILABELS_AI_ENDPOINT) || "";
+
+  var PW_KEY = "ailabels-mylar-ai-pass";
+  var PW_OK_KEY = "ailabels-mylar-ai-pass-ok";
+  function getPw() { try { return sessionStorage.getItem(PW_KEY) || ""; } catch (e) { return ""; } }
+  function setPw(v) { try { sessionStorage.removeItem(PW_OK_KEY); if (v) sessionStorage.setItem(PW_KEY, v); else sessionStorage.removeItem(PW_KEY); } catch (e) {} }
+  function pwVerified() { try { return sessionStorage.getItem(PW_OK_KEY) === "1"; } catch (e) { return false; } }
+
+  function genOpenAI(prompt) {
+    // The proxy runs behind tunnels whose addresses change every few minutes; the current list is
+    // published to ai-endpoint.json on the "ai-endpoint" branch. The bundled address is a last resort.
+    var LIST_URL = "https://api.github.com/repos/hoodlumasylum/ailabels-site/contents/ai-endpoint.json?ref=ai-endpoint";
+    var deadline = Date.now() + OPENAI_TIMEOUT_MS;
+    function clean(u) { return String(u || "").replace(/\/+$/, ""); }
+    function fetchT(url, opts, ms) {
+      var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      opts = opts || {};
+      if (ctrl) opts.signal = ctrl.signal;
+      return withTimeout(fetch(url, opts), ms, ctrl);
+    }
+    function endpoints() {
+      var override = "";
+      try { override = sessionStorage.getItem("ailabels-mylar-endpoint-override") || ""; } catch (e) {}
+      if (override) return Promise.resolve([clean(override)]);
+      return fetchT(LIST_URL + "&t=" + Date.now(), { headers: { Accept: "application/vnd.github.raw" }, cache: "no-store" }, 8000)
+        .then(function (r) { if (!r.ok) throw new Error("list " + r.status); return r.json(); })
+        .then(function (j) {
+          var list = (j && Array.isArray(j.endpoints) ? j.endpoints : [j && j.endpoint]).map(clean).filter(function (u) { return /^https:\/\//.test(u); });
+          if (!list.length) throw new Error("empty list");
+          return list;
+        })
+        .catch(function () { var b = clean(OPENAI_PROXY); return b ? [b] : []; });
+    }
+    function authErr(res) {
+      return res.json().catch(function () { return {}; }).then(function (e) {
+        var code = (e && e.error) || "";
+        if (res.status === 401 || code === "too_many_attempts") code = "wrong_password";
+        throw Object.assign(new Error("proxy HTTP " + res.status + " " + code), { code: code, final: true });
+      });
+    }
+    function start(list, i) {
+      if (i >= list.length) return Promise.reject(new Error("no proxy reachable"));
+      var base = list[i];
+      return fetchT(base + "/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Access-Key": getPw() },
+        body: JSON.stringify({ prompt: prompt })
+      }, 15000).then(function (res) {
+        if (res.status === 202 || res.ok) return res.json().then(function (j) { return { base: base, j: j }; });
+        if (res.status === 401 || res.status === 429 || res.status === 400) return authErr(res);
+        throw new Error("proxy HTTP " + res.status);
+      }).catch(function (err) {
+        if (err && err.final) throw err;
+        return start(list, i + 1);   // that tunnel is down: try the next address
+      });
+    }
+    function poll(base, id, misses) {
+      if (Date.now() > deadline) return Promise.reject(Object.assign(new Error("timeout"), { name: "AbortError" }));
+      return new Promise(function (r) { setTimeout(r, 2000); }).then(function () {
+        return fetchT(base + "/job/" + encodeURIComponent(id), { headers: { "X-Access-Key": getPw() } }, 12000).catch(function () { return null; });
+      }).then(function (res) {
+        if (res && res.status === 401) return authErr(res);
+        if (!res || !res.ok) {
+          // the tunnel may have rotated mid-job: the job lives on the same server, so look up the new address
+          if (misses >= 1) return endpoints().then(function (list) {
+            var next = list.filter(function (u) { return u !== base; })[0] || list[0] || base;
+            return poll(next, id, 0);
+          });
+          return poll(base, id, misses + 1);
+        }
+        return res.json().then(function (s) {
+          if (s.status === "done" && s.image) return s;
+          if (s.status === "error") throw Object.assign(new Error("openai " + s.code), { code: s.code, final: true });
+          return poll(base, id, 0);
+        });
+      });
+    }
+    return endpoints().then(function (list) {
+      if (!list.length) throw new Error("no proxy");
+      return start(list, 0);
+    }).then(function (st) {
+      try { sessionStorage.setItem(PW_OK_KEY, "1"); } catch (e) {}
+      if (st.j && st.j.image) return st.j;
+      if (!st.j || !st.j.job) throw new Error("no job");
+      return poll(st.base, st.j.job, 0);
+    }).then(function (j) {
+      return blobToImage(b64ToBlob(j.image, j.mime || "image/png"));
+    }).then(function (im) { return { img: im, service: "ChatGPT (OpenAI)", note: "Made with ChatGPT (OpenAI)." }; });
+  }
 
   function genGrexlabs(prompt) {
     var full = "seamless decorative pattern background inspired by: " + prompt + ". Flat illustration, rich colours, edge to edge texture, no packaging, no bag, no pouch, no product, no text, no letters, no watermark";
@@ -848,13 +1153,52 @@
     return withTimeout(req, AI_TIMEOUT_MS, ctrl);
   }
 
+  function creditsGone(err) {
+    return err && /credit_balance_exhausted|insufficient_quota|billing/.test(String(err.code || "") + " " + String(err.message || ""));
+  }
+
+  function showPasswordBox(msg) {
+    var box = $("ai-pass");
+    box.hidden = false;
+    $("ai-pass-msg").textContent = msg || "";
+    $("ai-pass-msg").hidden = !msg;
+    setTimeout(function () { $("ai-pass-input").focus(); }, 50);
+  }
+
   function generateAI() {
     var prompt = $("prompt").value.trim();
     $("ai-error").hidden = true;
     if (!prompt) { $("prompt").focus(); showToast("Describe your packaging first, e.g. luxury gold candy packaging."); return; }
+    if (!getPw()) { showPasswordBox(""); return; }
+    runGeneration(prompt);
+  }
+
+  function submitPassword() {
+    var v = $("ai-pass-input").value;
+    if (!v) { $("ai-pass-input").focus(); return; }
+    setPw(v);
+    $("ai-pass").hidden = true;
+    $("ai-pass-msg").hidden = true;
+    generateAI();
+  }
+
+  function runGeneration(prompt) {
     setLoading(true, "AI generating mockup…");
-    genGrexlabs(prompt)
+    var proxyFailed = false;
+    var credits = false, rateLimited = false, locked = false;
+    genOpenAI(prompt)
+      .catch(function (err) {
+        if (err && err.code === "wrong_password") throw err;
+        if (creditsGone(err)) { credits = true; throw err; }
+        if (err && err.code === "rate_limited") { rateLimited = true; throw err; }
+        // The backup service is only for people whose password the server has already accepted.
+        if (!pwVerified()) { locked = true; throw err; }
+        proxyFailed = true;
+        $("loading-text").textContent = "ChatGPT image generation isn't available right now. Trying the backup AI service…";
+        return genGrexlabs(prompt);
+      })
       .then(function (result) {
+        if (proxyFailed && result.service === "GrexLabs AI") result.note = "ChatGPT (OpenAI) wasn't available, so this artwork was made with the backup service, GrexLabs AI.";
         $("loading-text").textContent = state.logo ? "Placing your logo…" : "Putting it on the bag…";
         $("loading-bar").style.width = "95%";
         state.bg = result.img; state.bgIsAI = true; state.mode = "ai";
@@ -867,7 +1211,7 @@
         setTimeout(function () {
           setLoading(false);
           render();
-          var n = ["AI created the artwork from your description (" + result.service + ")."];
+          var n = [result.note || ("AI created the artwork from your description (" + result.service + ").")];
           if (state.logo) n.push("Your logo was centred and sized automatically.");
           else n.push("Upload your logo to place it on this artwork.");
           if (pick) n.push("The finish was auto-picked: " + FINISH_NAMES[pick.finish] + ", because of " + pick.why + ".");
@@ -877,36 +1221,37 @@
         }, 450);
       })
       .catch(function (err) {
+        setLoading(false);
+        if (err && err.code === "wrong_password") {
+          setPw("");
+          $("ai-pass-input").value = "";
+          showPasswordBox("Wrong password");
+          return;
+        }
+        if (rateLimited) {
+          $("ai-error").hidden = false;
+          $("ai-error-text").textContent = "Too many AI designs in a minute. Wait a moment and try again.";
+          return;
+        }
+        if (locked) {
+          applyBuiltIn("The AI server couldn't be reached", true);
+          return;
+        }
+        if (credits) {
+          $("ai-error").hidden = false;
+          $("ai-error-text").textContent = "AI credits used up — upload your own design instead.";
+          return;
+        }
         var timedOut = err && err.name === "AbortError";
         applyBuiltIn(timedOut
-          ? "The AI image service took longer than 90 seconds"
-          : "The AI image service didn't respond", true);
+          ? "The AI image services took too long"
+          : "The AI image services didn't respond", true);
       });
   }
+  $("ai-pass").addEventListener("submit", function (e) { e.preventDefault(); submitPassword(); });
+  $("ai-pass-input").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); submitPassword(); } });
+  $("ai-pass-cancel").addEventListener("click", function () { $("ai-pass").hidden = true; });
 
-  function matchingSample(prompt) {
-    var p = (prompt || "").toLowerCase();
-    return /coffee|kraft|tea|chocolate|cocoa/.test(p) ? 1 : /bath|pastel|beauty|spa|lavender|holo|soap|cosmetic/.test(p) ? 2 : 0;
-  }
-
-  function applyBuiltIn(reason, auto) {
-    $("ai-error").hidden = true;
-    var i = matchingSample($("prompt").value);
-    return useSample(i, false).then(function (pick) {
-      state.mode = "sample";
-      state.bgIsAI = false;
-      if (state.tab !== "logo") selectTab("logo");
-      buildTaglines($("prompt").value);
-      setLoading(false);
-      render();
-      var n = [reason + ", so the built-in “" + SAMPLES[i].name + "” design was used as the artwork instead. It is not AI-generated."];
-      if (state.logo) n.push("Your logo was centred and sized automatically.");
-      if (pick) n.push("The finish was auto-picked: " + FINISH_NAMES[pick.finish] + ", because of " + pick.why + ".");
-      n.push("The AI LABELS watermark is laid over the design.");
-      setNotes(n);
-      showToast("AI unavailable. Showing a built-in design instead.");
-    });
-  }
   $("generate").addEventListener("click", generateAI);
   $("ai-retry").addEventListener("click", generateAI);
   $("ai-fallback").addEventListener("click", function () {
@@ -989,6 +1334,19 @@
     render();
   });
   $("watermark").addEventListener("change", function (e) { state.watermark = e.target.checked; render(); });
+
+  function syncBackFields() {
+    var show = state.view === "back" || state.view === "both";
+    $("back-fields").hidden = !show;
+  }
+  $("views").addEventListener("click", syncBackFields);
+  $("prompt").addEventListener("input", function (e) {
+    state.promptText = e.target.value;
+    $("back-desc").placeholder = state.promptText || "Taken from your description above";
+    render();
+  });
+  $("back-desc").addEventListener("input", function (e) { state.promptText = e.target.value || $("prompt").value; render(); });
+  $("back-details").addEventListener("input", function (e) { state.backDetails = e.target.value; render(); });
 
   /* ---------- download ---------- */
   $("download").addEventListener("click", function () {
