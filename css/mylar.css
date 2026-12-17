@@ -195,3 +195,22 @@
 .mylar-pass input { width: 100%; padding: 10px 12px; border-radius: 12px; background: rgba(7,4,20,0.6); border: 1px solid var(--line); color: var(--ink); }
 .mylar-pass-msg { color: #fecdd3; font-weight: 700; }
 .mylar-pass-msg[hidden] { display: none; }
+
+/* 3D view */
+.mylar-3d { position: absolute; inset: 0; border-radius: 18px; overflow: hidden; background: #0d0a1c; }
+.mylar-3d-host { position: absolute; inset: 0; }
+.mylar-3d-host canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
+.mylar-3d-host canvas:active { cursor: grabbing; }
+.mylar-3d-status { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #e9ecff; font-weight: 600; }
+.mylar-3d-ctrl { position: absolute; right: 10px; bottom: 44px; display: flex; gap: 6px; }
+.mylar-3d-ctrl button { min-width: 44px; height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(214,178,94,0.55); background: rgba(12,10,28,0.78); color: #f3e3b5; font: 700 18px/1 Sora, sans-serif; cursor: pointer; backdrop-filter: blur(6px); }
+.mylar-3d-ctrl button:hover, .mylar-3d-ctrl button:focus-visible { border-color: #f0cf7a; color: #fff; }
+.mylar-3d-ctrl #r3d { font-size: 14px; }
+.mylar-3d-hint { position: absolute; left: 0; right: 0; bottom: 10px; margin: 0; text-align: center; font-size: 12px; color: rgba(233,236,255,0.75); pointer-events: none; }
+.mylar-canvas-wrap.is-3d #bag { visibility: hidden; }
+@media (max-width: 600px) {
+  .mylar-3d-ctrl { top: 10px; bottom: auto; right: 10px; flex-direction: column; }
+  .mylar-3d-ctrl button { min-width: 40px; height: 40px; font-size: 17px; }
+  .mylar-3d-ctrl #r3d { font-size: 12px; padding: 0 6px; }
+  .mylar-3d-hint { font-size: 11px; bottom: 6px; }
+}

@@ -313,7 +313,7 @@
   function barcodeDigits() {
     var src = (state.promptText || "ailabels") + "|" + (state.logo ? "logo" : "");
     var h = 7; for (var i = 0; i < src.length; i++) h = (h * 33 + src.charCodeAt(i)) >>> 0;
-    var body = "50" + String(h % 100000000).padStart(8, "0");
+    var body = "50" + String(h % 10000000000).padStart(10, "0");
     var sum = 0; for (var k = 0; k < 12; k++) sum += Number(body[k]) * (k % 2 ? 3 : 1);
     return body + String((10 - sum % 10) % 10);
   }
@@ -783,7 +783,45 @@
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       drawScene(ctx, state.watermark);
       updateMeta();
+      if (state.view === "3d") update3D();
     });
+  }
+
+  /* ---------- 3D view (three.js, loaded only when 3D is chosen) ---------- */
+  var viewer = null, viewerLoading = null;
+  function update3D() {
+    if (!viewer) return;
+    buildArt(true);            // the watermark is always on the 3D textures
+    buildBackDesign();
+    buildBackArt(true);
+    viewer.update(art, backArt, state.finish);
+  }
+  function enter3D() {
+    $("bag3d").hidden = false;
+    $("canvas-wrap").classList.add("is-3d");
+    $("download-label").textContent = "Download 3D snapshot";
+    if (viewer) { viewer.start(); update3D(); return; }
+    if (viewerLoading) return;
+    $("bag3d-status").hidden = false;
+    $("bag3d-status").textContent = "Loading 3D view…";
+    viewerLoading = import(new URL("js/mylar-3d.js", document.baseURI).href).then(function (m) {
+      viewer = m.create($("bag3d-host"));
+      $("bag3d-status").hidden = true;
+      if (state.view === "3d") { viewer.start(); update3D(); }
+    }).catch(function (err) {
+      viewerLoading = null;
+      leave3D();
+      state.view = "angle";
+      $("views").querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", String(o.dataset.view === "angle")); });
+      render();
+      showToast(err && err.message === "no_webgl" ? "3D needs WebGL, which this browser has turned off. Showing the angle view instead." : "The 3D view couldn't load. Showing the angle view instead.");
+    });
+  }
+  function leave3D() {
+    $("bag3d").hidden = true;
+    $("canvas-wrap").classList.remove("is-3d");
+    $("download-label").textContent = "Download preview";
+    if (viewer) viewer.stop();
   }
   function renderNow() {
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
@@ -1331,6 +1369,7 @@
     var b = e.target.closest("button[data-view]"); if (!b) return;
     state.view = b.dataset.view;
     $("views").querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+    if (state.view === "3d") enter3D(); else leave3D();
     render();
   });
   $("watermark").addEventListener("change", function (e) { state.watermark = e.target.checked; render(); });
@@ -1349,7 +1388,25 @@
   $("back-details").addEventListener("input", function (e) { state.backDetails = e.target.value; render(); });
 
   /* ---------- download ---------- */
+  function saveBlob(blob, name, msg) {
+    if (!blob) { showToast("Download failed. Please try again."); return; }
+    var a = document.createElement("a");
+    var url = URL.createObjectURL(blob);
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    showToast(msg);
+  }
+  $("z-in").addEventListener("click", function () { if (viewer) viewer.zoomIn(); });
+  $("z-out").addEventListener("click", function () { if (viewer) viewer.zoomOut(); });
+  $("r3d").addEventListener("click", function () { if (viewer) viewer.reset(); });
   $("download").addEventListener("click", function () {
+    if (state.view === "3d") {
+      if (!viewer) { showToast("The 3D view is still loading."); return; }
+      update3D();
+      viewer.snapshot(wmLogo).toBlob(function (blob) { saveBlob(blob, "ai-labels-mylar-3d.png", "3D snapshot downloaded with the AI LABELS watermark."); }, "image/png");
+      return;
+    }
     renderNow();
     var out = document.createElement("canvas"); out.width = W; out.height = H;
     var o = out.getContext("2d");
