@@ -1149,3 +1149,34 @@ input:disabled { opacity: 0.4; }
     transition: none !important;
   }
 }
+
+/* Homepage advert (vertical 9:16 player) */
+.advert { padding-top: 28px; }
+.advert-head { text-align: center; justify-items: center; }
+.advert-frame {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+}
+.advert-frame video {
+  display: block;
+  width: min(100%, 400px);
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 9 / 16;
+  object-fit: contain;
+  background: #000;
+  border-radius: 22px;
+  border: 1.5px solid rgba(168, 140, 255, 0.5);
+  box-shadow:
+    0 0 0 4px rgba(10, 6, 26, 0.9),
+    0 0 34px rgba(124, 58, 237, 0.45),
+    0 0 18px rgba(34, 211, 238, 0.22);
+}
+@media (min-width: 900px) {
+  .advert { padding-top: 48px; }
+  .advert-frame video {
+    width: auto;
+    height: min(76vh, 760px);
+  }
+}
