@@ -1150,23 +1150,23 @@ input:disabled { opacity: 0.4; }
   }
 }
 
-/* Homepage advert (vertical 9:16 player) */
+/* Homepage advert (widescreen 16:9 player) */
 .advert { padding-top: 28px; }
 .advert-head { text-align: center; justify-items: center; }
 .advert-frame {
   display: flex;
   justify-content: center;
-  padding: 10px;
+  padding: 8px 0;
 }
 .advert-frame video {
   display: block;
-  width: min(100%, 400px);
-  max-width: 100%;
+  width: 100%;
+  max-width: 900px;
   height: auto;
-  aspect-ratio: 9 / 16;
+  aspect-ratio: 16 / 9;
   object-fit: contain;
   background: #000;
-  border-radius: 22px;
+  border-radius: 18px;
   border: 1.5px solid rgba(168, 140, 255, 0.5);
   box-shadow:
     0 0 0 4px rgba(10, 6, 26, 0.9),
@@ -1175,8 +1175,5 @@ input:disabled { opacity: 0.4; }
 }
 @media (min-width: 900px) {
   .advert { padding-top: 48px; }
-  .advert-frame video {
-    width: auto;
-    height: min(76vh, 760px);
-  }
+  .advert-frame video { border-radius: 22px; }
 }
