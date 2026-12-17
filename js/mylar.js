@@ -994,6 +994,7 @@
   /* ---------- full design upload & samples ---------- */
   function setFullDesign(img, name) {
     state.bg = img; state.bgName = name || "Your design"; state.mode = "full"; state.bgIsAI = false;
+    aiActiveId = null; renderHistory();
     $("design-label").textContent = state.bgName;
     document.querySelectorAll("#samples button").forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
     var pick = autoPickFinish();
@@ -1030,6 +1031,7 @@
     var s = SAMPLES[i];
     return loadImage(s.src).then(function (im) {
       state.bg = im; state.bgName = "Sample: " + s.name; state.bgIsAI = false;
+      aiActiveId = null; renderHistory();
       if (fromTab) state.mode = "full"; else if (state.mode !== "ai") state.mode = "sample";
       document.querySelectorAll("#samples button").forEach(function (b) { b.setAttribute("aria-pressed", String(fromTab && Number(b.dataset.index) === i)); });
       var pick = autoPickFinish();
@@ -1229,6 +1231,7 @@
     render();
   }
   function generateBackAI() {
+    if (blockIfTriesDone()) return;
     aiTarget = "back";
     backPromptUsed = $("back-prompt").value.trim() || $("prompt").value.trim();
     $("ai-error").hidden = true;
@@ -1238,6 +1241,7 @@
   }
 
   function generateAI() {
+    if (blockIfTriesDone()) return;
     aiTarget = "front";
     var prompt = $("prompt").value.trim();
     $("ai-error").hidden = true;
@@ -1278,6 +1282,7 @@
           setTimeout(function () {
             setLoading(false);
             setBackCustom(result.img, "ai");
+            rememberAIDesign(result.img, "back", prompt);
             setNotes(["Created by AI LABELS.", "The AI back design is on the back of the bag.", "The AI LABELS watermark is laid over the design."]);
             showToast("Your AI back design is on the bag.");
           }, 450);
@@ -1299,7 +1304,8 @@
           if (pick) n.push("The finish was auto-picked: " + FINISH_NAMES[pick.finish] + ", because of " + pick.why + ".");
           n.push("The AI LABELS watermark is laid over the design.");
           setNotes(n);
-          showToast("Your AI design is on the bag.");
+          rememberAIDesign(result.img, "front", prompt);
+          showToast(aiTriesDone() ? "Your AI design is on the bag. That was your last AI try." : "Your AI design is on the bag.");
         }, 450);
       })
       .catch(function (err) {
@@ -1487,10 +1493,265 @@
     }, "image/png");
   });
 
+
+  /* ---------- AI tries: keep every design, offer the AI expert on the 5th (last) try ---------- */
+  var AI_TRIES_MAX = 5;
+  var AI_TRIES_KEY = "ailabels-mylar-ai-tries";
+  var aiHistory = [];      // { id, side: "front"|"back", prompt, data (data URL), img, thumb }
+  var aiActiveId = null;   // history entry currently shown on the bag
+  var aiExpertDismissedFor = null;
+  var aiHistSeq = 0;
+
+  function aiTriesUsed() { return aiHistory.length; }
+  function aiTriesDone() { return aiTriesUsed() >= AI_TRIES_MAX; }
+
+  function shrinkToDataURL(img, maxSide, type, q) {
+    var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    var k = Math.min(1, maxSide / Math.max(w, h));
+    var c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL(type, q);
+  }
+
+  /* IndexedDB keeps the designs across reloads; falls back to memory only. */
+  function histDB() {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) { reject(new Error("no idb")); return; }
+      var rq = indexedDB.open("ailabels-mylar", 1);
+      rq.onupgradeneeded = function () { rq.result.createObjectStore("designs", { keyPath: "id" }); };
+      rq.onsuccess = function () { resolve(rq.result); };
+      rq.onerror = function () { reject(rq.error); };
+    });
+  }
+  function histSave(entry) {
+    histDB().then(function (db) {
+      db.transaction("designs", "readwrite").objectStore("designs").put({ id: entry.id, side: entry.side, prompt: entry.prompt, data: entry.data, thumb: entry.thumb, order: entry.order });
+    }).catch(function () {});
+  }
+  function histLoadAll() {
+    return histDB().then(function (db) {
+      return new Promise(function (resolve) {
+        var rq = db.transaction("designs", "readonly").objectStore("designs").getAll();
+        rq.onsuccess = function () { resolve((rq.result || []).sort(function (a, b) { return a.order - b.order; })); };
+        rq.onerror = function () { resolve([]); };
+      });
+    }).catch(function () { return []; });
+  }
+
+  function rememberAIDesign(img, side, prompt) {
+    var entry = {
+      id: "d" + (++aiHistSeq) + "-" + Date.now(),
+      order: aiHistSeq,
+      side: side,
+      prompt: prompt || "",
+      img: img
+    };
+    try { entry.data = shrinkToDataURL(img, 1024, "image/jpeg", 0.9); } catch (e) { entry.data = ""; }
+    try { entry.thumb = shrinkToDataURL(img, 220, "image/jpeg", 0.8); } catch (e) { entry.thumb = entry.data; }
+    aiHistory.push(entry);
+    aiActiveId = entry.id;
+    aiExpertDismissedFor = null;
+    histSave(entry);
+    renderHistory();
+    return entry;
+  }
+
+  function aiTryNumber(entry) { return aiHistory.indexOf(entry) + 1; }
+
+  function renderHistory() {
+    var box = $("ai-history"), list = $("ai-history-list");
+    if (!box || !list) return;
+    box.hidden = aiHistory.length === 0;
+    $("ai-tries-count").textContent = aiTriesUsed() + " of " + AI_TRIES_MAX + " tries used";
+    list.innerHTML = "";
+    aiHistory.forEach(function (en, i) {
+      var item = document.createElement("div");
+      item.className = "mylar-hist-item" + (en.id === aiActiveId ? " is-active" : "");
+      item.setAttribute("role", "listitem");
+      var pick = document.createElement("button");
+      pick.type = "button"; pick.className = "mylar-hist-pick";
+      pick.setAttribute("aria-pressed", String(en.id === aiActiveId));
+      pick.setAttribute("aria-label", "Try " + (i + 1) + ", " + en.side + " design" + (en.prompt ? ": " + en.prompt : "") + ". Put it back on the bag");
+      pick.title = en.prompt || "";
+      var im = document.createElement("img");
+      im.src = en.thumb || en.data; im.alt = "";
+      var cap = document.createElement("span");
+      cap.textContent = (i + 1) + " \u00b7 " + (en.side === "back" ? "Back" : "Front");
+      pick.appendChild(im); pick.appendChild(cap);
+      pick.addEventListener("click", function () { restoreAIDesign(en); });
+      var dl = document.createElement("button");
+      dl.type = "button"; dl.className = "mylar-hist-dl";
+      dl.setAttribute("aria-label", "Download try " + (i + 1) + " (" + en.side + ")");
+      dl.title = "Download this design";
+      dl.innerHTML = "&#8681;";
+      dl.addEventListener("click", function () { downloadAIDesign(en, i + 1); });
+      item.appendChild(pick); item.appendChild(dl);
+      list.appendChild(item);
+    });
+    updateExpertOffer();
+    updateGenerateLock();
+  }
+
+  function restoreAIDesign(en) {
+    var go = function (img) {
+      en.img = img;
+      aiActiveId = en.id;
+      if (en.side === "back") {
+        setBackCustom(img, "ai");
+      } else {
+        state.bg = img; state.bgIsAI = true; state.mode = "ai"; state.bgName = "AI artwork";
+        if (state.tab !== "logo") selectTab("logo");
+        if (state.view === "back") setView("front");
+        if (en.prompt) buildTaglines(en.prompt);
+        render();
+      }
+      renderHistory();
+      showToast("Try " + aiTryNumber(en) + " is back on the bag.");
+    };
+    if (en.img) { go(en.img); return; }
+    loadImage(en.data).then(go, function () { showToast("That design couldn't be loaded."); });
+  }
+
+  function downloadAIDesign(en, n) {
+    var go = function (img) {
+      var c = document.createElement("canvas");
+      c.width = DW; c.height = DH;
+      var x = c.getContext("2d");
+      drawCover(x, img, true, finishBase());
+      if (wmLogo) drawWatermark(x);
+      c.toBlob(function (blob) {
+        if (!blob) { showToast("Download failed. Please try again."); return; }
+        saveBlob(blob, "ai-labels-mylar-try-" + n + "-" + en.side + ".png", "Try " + n + " downloaded with the AI LABELS watermark.");
+      }, "image/png");
+    };
+    if (en.img) { go(en.img); return; }
+    loadImage(en.data).then(go, function () { showToast("That design couldn't be loaded."); });
+  }
+
+  function expertMailHref() {
+    var lines = ["Hi AI LABELS,", "", "I'd like a custom mylar design from your AI expert (\u00a310, including 6 revisions).", ""];
+    var prompts = [];
+    aiHistory.forEach(function (en, i) {
+      if (en.prompt) prompts.push((i + 1) + ". " + (en.side === "back" ? "(Back) " : "") + en.prompt);
+    });
+    var cur = $("prompt").value.trim();
+    lines.push("My descriptions from the AI tries:");
+    if (prompts.length) lines = lines.concat(prompts); else if (cur) lines.push(cur); else lines.push("(please describe your design here)");
+    lines.push("", "What I'd like changed:", "", "Thanks");
+    return "mailto:hoodlumasylumuk@gmail.com?subject=" + encodeURIComponent("Custom mylar design - AI expert (\u00a310, 6 revisions)") + "&body=" + encodeURIComponent(lines.join("\n"));
+  }
+
+
+  /* ---------- AI expert: live chat when online (tawk.to, only if IDs are configured), otherwise email ---------- */
+  var expertChat = { configured: false, loaded: false, status: "offline" };
+  function expertChatConfig() {
+    var c = window.AILABELS_EXPERT_CHAT || {};
+    var ok = c.provider === "tawk" && /^[a-f0-9]{20,32}$/i.test(c.propertyId || "") && /^[a-z0-9]{1,32}$/i.test(c.widgetId || "");
+    return ok ? c : null;
+  }
+  function expertChatText() {
+    var lines = ["Custom mylar design from your AI expert (\u00a310, including 6 revisions). My descriptions:"];
+    aiHistory.forEach(function (en, i) { if (en.prompt) lines.push((i + 1) + ". " + (en.side === "back" ? "(Back) " : "") + en.prompt); });
+    return lines.join("\n");
+  }
+  function loadExpertChat() {
+    var c = expertChatConfig();
+    if (!c || expertChat.configured) return;
+    expertChat.configured = true;
+    var T = window.Tawk_API = window.Tawk_API || {};
+    window.Tawk_LoadStart = new Date();
+    T.onLoad = function () {
+      expertChat.loaded = true;
+      try { expertChat.status = T.getStatus() || "offline"; } catch (e) { expertChat.status = "offline"; }
+      try { T.hideWidget(); } catch (e) {}
+      updateExpertOffer();
+    };
+    T.onStatusChange = function (st) { expertChat.status = st; updateExpertOffer(); };
+    T.onChatMinimized = function () { try { T.hideWidget(); } catch (e) {} };
+    var s1 = document.createElement("script"), s0 = document.getElementsByTagName("script")[0];
+    s1.async = true;
+    s1.src = "https://embed.tawk.to/" + c.propertyId + "/" + c.widgetId;
+    s1.charset = "UTF-8";
+    s1.setAttribute("crossorigin", "*");
+    s0.parentNode.insertBefore(s1, s0);
+  }
+  function expertChatOnline() {
+    if (!expertChat.configured || !expertChat.loaded) return false;
+    try { expertChat.status = window.Tawk_API.getStatus() || expertChat.status; } catch (e) {}
+    return expertChat.status === "online";
+  }
+  function openExpertChat() {
+    var T = window.Tawk_API;
+    try { T.showWidget(); T.maximize(); } catch (e) {}
+    try { T.addEvent("mylar-ai-expert", { offer: "Custom design \u00a310, 6 revisions", descriptions: expertChatText().slice(0, 250) }, function () {}); } catch (e) {}
+  }
+
+  function updateExpertOffer() {
+    var box = $("ai-expert");
+    if (!box) return;
+    var last = aiHistory[aiHistory.length - 1];
+    // Only on the last (5th) try: shown once 5 tries are used, while the 5th design is the one on the bag.
+    var viewingEarlier = !!aiActiveId && last && aiActiveId !== last.id;
+    var show = aiTriesDone() && last && !viewingEarlier;
+    box.hidden = !show;
+    if (show) {
+      loadExpertChat();
+      var btn = $("ai-expert-btn"), hint = $("ai-expert-hint");
+      if (expertChatOnline()) {
+        btn.href = "#ai-expert";
+        btn.dataset.mode = "chat";
+        if (hint) hint.textContent = "Our AI expert is online now. Tap to start a live chat.";
+      } else {
+        btn.href = expertMailHref();
+        btn.dataset.mode = "email";
+        if (hint) hint.textContent = "Opens an email to AI LABELS with your descriptions filled in. You can attach any design you downloaded.";
+      }
+    }
+  }
+  if ($("ai-expert-btn")) $("ai-expert-btn").addEventListener("click", function (e) {
+    if (this.dataset.mode === "chat" && expertChatOnline()) { e.preventDefault(); openExpertChat(); }
+    else if (this.dataset.mode === "chat") { this.href = expertMailHref(); this.dataset.mode = "email"; }
+  });
+
+  function updateGenerateLock() {
+    var locked = aiTriesDone();
+    ["generate", "back-ai"].forEach(function (id) { var b = $(id); if (b) b.classList.toggle("is-tries-done", locked); });
+  }
+
+  function blockIfTriesDone() {
+    if (!aiTriesDone()) return false;
+    var last = aiHistory[aiHistory.length - 1];
+    if (last) { restoreAIDesign(last); }
+    showToast("You've used all " + AI_TRIES_MAX + " AI tries. Message our AI expert for a custom design.");
+    var box = $("ai-expert");
+    if (box && !box.hidden) box.scrollIntoView({ behavior: "smooth", block: "center" });
+    return true;
+  }
+
+  function loadSavedHistory() {
+    return histLoadAll().then(function (rows) {
+      rows = rows.slice(-AI_TRIES_MAX);
+      if (!rows.length) return;
+      return Promise.all(rows.map(function (r) {
+        return loadImage(r.data).then(function (im) {
+          aiHistSeq = Math.max(aiHistSeq, r.order || 0);
+          return { id: r.id, order: r.order, side: r.side, prompt: r.prompt, data: r.data, thumb: r.thumb, img: im };
+        }, function () { return null; });
+      })).then(function (list) {
+        list = list.filter(Boolean);
+        if (!list.length || aiHistory.length) return;
+        aiHistory = list;
+        renderHistory();
+      });
+    });
+  }
+
   /* ---------- init ---------- */
   buildSamples();
   buildTaglines("");
   $("logo-place-step").classList.add("is-disabled");
+  loadSavedHistory();
   Promise.all([
     loadImage("assets/logo.webp").then(function (im) {
       var c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
@@ -1502,5 +1763,5 @@
   ]).then(function () { renderNow(); }, function () { renderNow(); });
 
   // debug hook for testing
-  window.__mylar = { state: state, renderNow: renderNow, design: design, art: art };
+  window.__mylar = { state: state, renderNow: renderNow, design: design, art: art, history: function () { return aiHistory; } };
 })();

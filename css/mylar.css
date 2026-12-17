@@ -222,3 +222,21 @@
 .mylar-back-design .mylar-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .mylar-filebtn { cursor: pointer; display: inline-flex; align-items: center; }
 #back-file[hidden] { display: none; }
+
+/* AI tries history + AI expert offer */
+.mylar-tries { font-weight: 600; font-size: 12px; color: rgba(233,236,255,0.75); margin-left: 6px; }
+.mylar-history-list { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 8px; -webkit-overflow-scrolling: touch; }
+.mylar-hist-item { position: relative; flex: 0 0 auto; width: 84px; }
+.mylar-hist-pick { display: block; width: 100%; padding: 0; border: 2px solid rgba(214,178,94,0.35); border-radius: 12px; overflow: hidden; background: #0d0a1c; color: #e9ecff; cursor: pointer; font: 600 11px/1.6 Sora, sans-serif; }
+.mylar-hist-pick img { display: block; width: 100%; aspect-ratio: 5 / 7; object-fit: cover; }
+.mylar-hist-pick span { display: block; padding: 2px 0; }
+.mylar-hist-item.is-active .mylar-hist-pick { border-color: #f0cf7a; box-shadow: 0 0 0 2px rgba(240,207,122,0.35); }
+.mylar-hist-dl { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(214,178,94,0.7); background: rgba(12,10,28,0.85); color: #f3e3b5; font-size: 17px; line-height: 1; cursor: pointer; }
+.mylar-hist-dl:hover, .mylar-hist-dl:focus-visible { background: #f0cf7a; color: #120c22; }
+.mylar-expert { margin: 16px 0; padding: 16px; border: 1px solid #f0cf7a; border-radius: 16px; background: linear-gradient(135deg, rgba(214,178,94,0.16), rgba(120,80,220,0.14)); }
+.mylar-expert[hidden], .mylar-history[hidden] { display: none; }
+.mylar-expert-title { margin: 0 0 6px; font-weight: 800; font-size: 1.1rem; color: #f0cf7a; }
+.mylar-expert-copy { margin: 0 0 12px; }
+.mylar-expert .btn { width: 100%; justify-content: center; }
+.mylar-expert .hint { margin: 10px 0 0; }
+.btn.is-tries-done { opacity: 0.6; }

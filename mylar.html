@@ -12,7 +12,7 @@
   <link rel="manifest" href="site.webmanifest">
   <link rel="preload" href="fonts/Sora.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="css/styles.css">
-  <link rel="stylesheet" href="css/mylar.css">
+  <link rel="stylesheet" href="css/mylar.css?v=ailabels3">
 </head>
 <body class="mylar-body">
   <a class="skip" href="#content">Skip to content</a>
@@ -150,6 +150,19 @@
                 </div>
               </div>
               <p class="hint">AI artwork is created by AI LABELS. Your description is sent to the AI LABELS server; your logo stays on your device.</p>
+            </div>
+
+            <div class="mylar-step mylar-history" id="ai-history" hidden>
+              <p class="mylar-step-title">Your AI designs <small id="ai-tries-count" class="mylar-tries"></small></p>
+              <p class="hint">Every AI design from your tries is kept here. Tap one to put it back on the bag, or tap &#8681; to download it.</p>
+              <div class="mylar-history-list" id="ai-history-list" role="list"></div>
+            </div>
+
+            <div class="mylar-expert" id="ai-expert" hidden role="region" aria-labelledby="ai-expert-title">
+              <p class="mylar-expert-title" id="ai-expert-title">Want a custom design?</p>
+              <p class="mylar-expert-copy">That was your last AI try. Message our AI expert for a custom design: <strong>&pound;10</strong>, including <strong>6 revisions</strong>. Your designs above are kept, so you can still tap back to any of them and download them.</p>
+              <a class="btn btn-primary" id="ai-expert-btn" href="mailto:hoodlumasylumuk@gmail.com">Message our AI expert</a>
+              <p class="hint" id="ai-expert-hint">Opens an email to AI LABELS with your descriptions filled in. You can attach any design you downloaded.</p>
             </div>
 
             <div class="mylar-step" id="logo-place-step">
@@ -342,9 +355,15 @@
     <button id="toast-view" type="button" hidden>View</button>
   </div>
 
+  <!-- AI expert live chat (tawk.to). Leave both IDs empty until the tawk.to widget is set up:
+       then paste the Property ID and Widget ID from tawk.to > Administration > Channels > Chat Widget.
+       With IDs set, "Message our AI expert" opens live chat while the expert is online, and email when offline. -->
+  <script>
+    window.AILABELS_EXPERT_CHAT = { provider: "tawk", propertyId: "", widgetId: "" };
+  </script>
   <script src="js/qrcode.js"></script>
   <script src="js/main.js"></script>
   <script src="js/mylar-endpoint.js"></script>
-  <script src="js/mylar.js?v=ailabels2"></script>
+  <script src="js/mylar.js?v=ailabels3"></script>
 </body>
 </html>
