@@ -1219,7 +1219,7 @@
   function setBackCustom(img, kind) {
     state.backCustom = img; state.backCustomKind = kind;
     $("back-reset").hidden = false;
-    $("back-status").textContent = (kind === "ai" ? "AI LABELS back design is on the bag." : "Your uploaded back design is on the bag.") + " It shows in the Back, Both and 3D views and in downloads.";
+    $("back-status").textContent = (kind === "ai" ? "AI LABELS back design is on the bag." : kind === "builtin" ? "A built-in back design is on the bag." : "Your uploaded back design is on the bag.") + " It shows in the Back, Both and 3D views and in downloads.";
     if (state.view !== "back" && state.view !== "both" && state.view !== "3d") setView("back");
     render();
   }
@@ -1494,6 +1494,39 @@
   });
 
 
+  /* ---------- built-in fallback when the AI services fail ---------- */
+  function matchingSample(prompt) {
+    var p = (prompt || "").toLowerCase();
+    return /coffee|kraft|tea|chocolate|cocoa/.test(p) ? 1 : /bath|pastel|beauty|spa|lavender|holo|soap|cosmetic/.test(p) ? 2 : 0;
+  }
+
+  function applyBuiltIn(reason, auto) {
+    $("ai-error").hidden = true;
+    var back = aiTarget === "back";
+    var i = matchingSample(back ? backPromptUsed : $("prompt").value);
+    var put = back ? loadImage(SAMPLES[i].src).then(function (im) { setBackCustom(im, "builtin"); return autoPickFinish(); }) : useSample(i, false);
+    return put.then(function (pick) {
+      if (!back) {
+        state.mode = "sample";
+        state.bgIsAI = false;
+        if (state.tab !== "logo") selectTab("logo");
+        buildTaglines($("prompt").value);
+      }
+      setLoading(false);
+      render();
+      var n = [reason + ", so the built-in “" + SAMPLES[i].name + "” design was used as the " + (back ? "back design" : "artwork") + " instead. It is not AI-generated."];
+      if (state.logo) n.push("Your logo was centred and sized automatically.");
+      if (pick) n.push("The finish was auto-picked: " + FINISH_NAMES[pick.finish] + ", because of " + pick.why + ".");
+      n.push("The AI LABELS watermark is laid over the design.");
+      setNotes(n);
+      showToast("AI unavailable. Showing a built-in design instead.");
+    }).catch(function () {
+      setLoading(false);
+      $("ai-error").hidden = false;
+      $("ai-error-text").textContent = "The AI image service didn't respond. Please try again.";
+    });
+  }
+
   /* ---------- AI tries: keep every design, offer the AI expert on the 5th (last) try ---------- */
   var AI_TRIES_MAX = 5;
   var AI_TRIES_KEY = "ailabels-mylar-ai-tries";
@@ -1669,11 +1702,12 @@
     };
     T.onStatusChange = function (st) { expertChat.status = st; updateExpertOffer(); };
     T.onChatMinimized = function () { try { T.hideWidget(); } catch (e) {} };
+    // tawk.to serves its loader as "application/x-javascript", which Chrome can refuse to run cross-site,
+    // so the same loader (widget IDs come from window.AILABELS_EXPERT_CHAT) is served from this site.
     var s1 = document.createElement("script"), s0 = document.getElementsByTagName("script")[0];
     s1.async = true;
-    s1.src = "https://embed.tawk.to/" + c.propertyId + "/" + c.widgetId;
-    s1.charset = "UTF-8";
-    s1.setAttribute("crossorigin", "*");
+    s1.src = new URL("js/tawk-loader.js", document.baseURI).href;
+    s1.onerror = function () { expertChat.loaded = false; };   // chat unavailable: the button stays on email
     s0.parentNode.insertBefore(s1, s0);
   }
   function expertChatOnline() {
