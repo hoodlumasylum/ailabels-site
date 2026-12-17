@@ -1,0 +1,13 @@
+{
+  "name": "AI LABELS - Smart Label Printing",
+  "short_name": "AI LABELS",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#070414",
+  "theme_color": "#070414",
+  "icons": [
+    { "src": "assets/favicon.png", "sizes": "64x64", "type": "image/png" },
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

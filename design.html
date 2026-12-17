@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design your label — AI LABELS</title>
+  <meta name="description" content="Design a custom label: brand text, colour, shape and size, with a live QR or barcode preview.">
+  <meta name="theme-color" content="#070414">
+  <link rel="icon" href="assets/favicon.png" type="image/png">
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+  <link rel="preload" href="fonts/Sora.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="header-bar">
+      <a class="logo" href="index.html">
+        <img src="assets/logo.webp" width="1400" height="355" alt="AI LABELS — Smart Label Printing">
+      </a>
+      <nav class="nav" id="site-nav" aria-label="Primary">
+        <a href="index.html">Home</a>
+        <a href="index.html#products">Products</a>
+        <a href="design.html" aria-current="page">Design Online</a>
+        <a href="index.html#industries">Industries</a>
+        <a href="index.html#about">About</a>
+        <a href="index.html#contact">Contact</a>
+        <button class="nav-tool" type="button" data-open="search">Search</button>
+        <button class="nav-tool" type="button" data-open="account">Account</button>
+      </nav>
+      <div class="tools">
+        <button class="icon-btn tool-search" type="button" data-open="search" aria-label="Search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button class="icon-btn tool-account" type="button" data-open="account" aria-label="Account">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 19.2c1.4-3 3.8-4.4 7-4.4s5.6 1.4 7 4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button class="icon-btn" type="button" data-open="cart" aria-label="Quote cart">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7h15l-1.6 8.2a2 2 0 0 1-2 1.6H9.2a2 2 0 0 1-2-1.5L5 4H3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="20" r="1.3" fill="currentColor"/><circle cx="18" cy="20" r="1.3" fill="currentColor"/></svg>
+          <span class="badge" id="cart-count" hidden>0</span>
+        </button>
+        <a class="btn btn-quote" href="index.html#contact">Get a Quote</a>
+        <button class="burger" id="menu-button" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="site-nav">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="content" class="designer-page">
+    <div class="wrap designer-layout" id="designer">
+      <div class="designer-copy">
+        <p class="eyebrow">Design online</p>
+        <h1>Make the label. Watch it change.</h1>
+        <p>Type the brand, then pick a colour, a shape and a size. The preview stays live.</p>
+      </div>
+
+      <section class="stage" aria-label="Live label preview">
+        <div class="stage-pad" id="stage-pad">
+          <div id="label" class="label shape-rounded mat-paper finish-gloss" role="img" aria-label="Label preview">
+            <div class="label-inner">
+              <div class="label-copy">
+                <p class="label-brand" id="label-brand">AI LABELS</p>
+                <p class="label-tag" id="label-tag">Smart label printing</p>
+                <div class="cmyk" id="cmyk" aria-hidden="true">
+                  <i style="background:#00a3e0"></i>
+                  <i style="background:#e10078"></i>
+                  <i style="background:#ffe100"></i>
+                  <i style="background:#161616"></i>
+                </div>
+              </div>
+              <div class="label-side">
+                <div class="label-code" id="label-code"></div>
+              </div>
+            </div>
+            <span class="sheen" aria-hidden="true"></span>
+          </div>
+        </div>
+        <p class="stage-meta" id="stage-meta">80 × 48 mm · Rounded · paper · gloss</p>
+      </section>
+
+      <div class="controls">
+        <button class="btn btn-ghost" id="inspire" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18"><path fill="currentColor" d="M12 2l1.5 6.4L20 10l-6.5 1.6L12 18l-1.5-6.4L4 10l6.5-1.6L12 2z"/></svg>
+          Inspire me
+        </button>
+
+        <label class="field" for="brand-text">
+          <span>Brand text</span>
+          <input id="brand-text" type="text" maxlength="32" value="AI LABELS" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field" for="tag-text">
+          <span>Tagline</span>
+          <input id="tag-text" type="text" maxlength="48" value="Smart label printing" autocomplete="off">
+        </label>
+
+        <fieldset>
+          <legend>Colour</legend>
+          <div class="swatches">
+            <button class="swatch" type="button" data-group="colour" data-value="#f6f3ee" style="background:#f6f3ee" aria-label="Warm white" aria-pressed="true"></button>
+            <button class="swatch" type="button" data-group="colour" data-value="#16141c" style="background:#16141c" aria-label="Black"></button>
+            <button class="swatch" type="button" data-group="colour" data-value="#5b21b6" style="background:#5b21b6" aria-label="Violet"></button>
+            <button class="swatch" type="button" data-group="colour" data-value="#22d3ee" style="background:#22d3ee" aria-label="Cyan"></button>
+            <button class="swatch" type="button" data-group="colour" data-value="#f472b6" style="background:#f472b6" aria-label="Pink"></button>
+            <button class="swatch" type="button" data-group="colour" data-value="#e8b84a" style="background:#e8b84a" aria-label="Gold"></button>
+            <button class="swatch" type="button" data-group="colour" data-value="#ef4444" style="background:#ef4444" aria-label="Red"></button>
+            <button class="swatch" type="button" data-group="colour" data-value="#16a34a" style="background:#16a34a" aria-label="Green"></button>
+            <button class="swatch" type="button" data-group="colour" data-value="#1d4ed8" style="background:#1d4ed8" aria-label="Blue"></button>
+            <button class="swatch" type="button" data-group="colour" data-value="#fb923c" style="background:#fb923c" aria-label="Orange"></button>
+            <label class="colour-custom">
+              <span class="sr-only">Custom colour</span>
+              <input id="colour-pick" type="color" value="#f6f3ee">
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Shape</legend>
+          <div class="seg thirds" role="group" aria-label="Shape">
+            <button type="button" data-group="shape" data-value="rect">Rectangle</button>
+            <button type="button" data-group="shape" data-value="rounded" aria-pressed="true">Rounded</button>
+            <button type="button" data-group="shape" data-value="circle">Circle</button>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Size</legend>
+          <div class="seg" role="group" aria-label="Size">
+            <button type="button" data-group="size" data-value="small">Small</button>
+            <button type="button" data-group="size" data-value="medium" aria-pressed="true">Medium</button>
+            <button type="button" data-group="size" data-value="large">Large</button>
+            <button type="button" data-group="size" data-value="custom">Custom</button>
+          </div>
+          <div class="slider-row">
+            <label for="width">Width <strong id="width-out">80 mm</strong></label>
+            <input id="width" type="range" min="25" max="150" value="80">
+          </div>
+          <div class="slider-row" id="height-row">
+            <label for="height">Height <strong id="height-out">48 mm</strong></label>
+            <input id="height" type="range" min="25" max="150" value="48">
+          </div>
+          <p class="hint" id="height-note" hidden>A circle uses the width as its diameter.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Code</legend>
+          <div class="seg thirds" role="group" aria-label="Code">
+            <button type="button" data-group="code" data-value="qr" aria-pressed="true">QR</button>
+            <button type="button" data-group="code" data-value="barcode">Barcode</button>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Material</legend>
+          <div class="seg" role="group" aria-label="Material">
+            <button type="button" data-group="material" data-value="paper" aria-pressed="true">Paper</button>
+            <button type="button" data-group="material" data-value="vinyl">Vinyl</button>
+            <button type="button" data-group="material" data-value="clear">Clear</button>
+            <button type="button" data-group="material" data-value="metallic">Metallic</button>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Finish</legend>
+          <div class="seg thirds" role="group" aria-label="Finish">
+            <button type="button" data-group="finish" data-value="matte">Matte</button>
+            <button type="button" data-group="finish" data-value="gloss" aria-pressed="true">Gloss</button>
+            <button type="button" data-group="finish" data-value="soft">Soft-touch</button>
+          </div>
+        </fieldset>
+
+        <label class="checkline">
+          <input id="cmyk-toggle" type="checkbox" checked>
+          <span>CMYK colour bars</span>
+        </label>
+
+        <label class="field" for="quantity">
+          <span>Quantity</span>
+          <select id="quantity">
+            <option>50</option>
+            <option selected>100</option>
+            <option>250</option>
+            <option>500</option>
+            <option>1000</option>
+            <option>2500</option>
+          </select>
+        </label>
+
+        <div class="actions">
+          <button class="btn btn-primary" id="add-quote" type="button">Add to quote</button>
+          <button class="btn btn-ghost" id="download-png" type="button">Download PNG</button>
+        </div>
+        <button class="btn btn-text" id="reset-design" type="button">Reset the label</button>
+        <p class="hint">Preview only. A print proof would follow a real order. The QR encodes the brand and tagline.</p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <a class="footer-brand" href="index.html">
+        <img src="assets/logo.webp" width="1400" height="355" alt="AI LABELS">
+      </a>
+      <div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="index.html#products">Products</a>
+          <a href="design.html">Design Online</a>
+          <a href="index.html#industries">Industries</a>
+          <a href="index.html#about">About</a>
+          <a href="index.html#contact">Contact</a>
+        </nav>
+        <p class="fine">AI LABELS — Smart Label Printing. A concept demo for a label studio, not a live print shop.</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="overlay" id="search-overlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="search-title">
+      <header>
+        <h2 id="search-title">Search</h2>
+        <button class="icon-x" type="button" data-close="search" aria-label="Close search">×</button>
+      </header>
+      <label class="field">
+        <span class="sr-only">Search the studio</span>
+        <input id="search-input" type="search" placeholder="Labels, barcodes, quote…" autocomplete="off">
+      </label>
+      <div id="search-results"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="account-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="account-title">
+      <header>
+        <h2 id="account-title">Account</h2>
+        <button class="icon-x" type="button" data-close="account" aria-label="Close account">×</button>
+      </header>
+      <form class="account-form" id="account-form">
+        <p class="note">Saved on this device only. Nothing is sent anywhere.</p>
+        <label class="field" for="account-name-input">
+          <span>Name</span>
+          <input id="account-name-input" type="text" autocomplete="name" required>
+        </label>
+        <label class="field" for="account-email-input">
+          <span>Email</span>
+          <input id="account-email-input" type="email" autocomplete="email" inputmode="email">
+        </label>
+        <button class="btn btn-primary" type="submit">Save on this device</button>
+      </form>
+      <div id="account-in" hidden>
+        <p>Saved on this device as <strong id="account-name"></strong>.</p>
+        <button class="btn btn-ghost" id="sign-out" type="button">Sign out</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="cart-overlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cart-count-label">
+      <header>
+        <h2 id="cart-count-label">Your quote</h2>
+        <button class="icon-x" type="button" data-close="cart" aria-label="Close quote">×</button>
+      </header>
+      <p id="cart-empty">Nothing in the quote yet. Design a label and add it here.</p>
+      <ul class="cart-list" id="cart-list" hidden></ul>
+      <div class="drawer-actions">
+        <button class="btn btn-primary" id="request-quote" type="button" hidden>Request this quote</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden role="status">
+    <p id="toast-text">Added to your quote.</p>
+    <button id="toast-view" type="button">View</button>
+  </div>
+
+  <script src="js/qrcode.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/designer.js"></script>
+</body>
+</html>
