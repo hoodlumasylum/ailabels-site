@@ -1043,7 +1043,7 @@
       $("loading-bar").style.width = "4%";
       var steps = [
         [1200, "AI generating artwork…"],
-        [6000, "ChatGPT is creating your artwork. This usually takes under a minute."],
+        [6000, "AI LABELS is creating your artwork. This usually takes under a minute."],
         [25000, "Still working. Your logo will be placed automatically when it's ready."],
         [50000, "Almost there. Thanks for waiting."],
         [80000, "The backup AI service can take about a minute. Hang on…"],
@@ -1167,7 +1167,7 @@
       return poll(st.base, st.j.job, 0);
     }).then(function (j) {
       return blobToImage(b64ToBlob(j.image, j.mime || "image/png"));
-    }).then(function (im) { return { img: im, service: "ChatGPT (OpenAI)", note: "Made with ChatGPT (OpenAI)." }; });
+    }).then(function (im) { return { img: im, service: "AI LABELS", note: "Created by AI LABELS." }; });
   }
 
   function genGrexlabs(prompt) {
@@ -1187,7 +1187,7 @@
       if (d.b64_json) return blobToImage(b64ToBlob(d.b64_json));
       if (d.url) return fetch(d.url).then(function (r) { if (!r.ok) throw new Error("image HTTP " + r.status); return r.blob(); }).then(blobToImage);
       throw new Error("no image");
-    }).then(function (im) { return { img: im, service: "GrexLabs AI" }; });
+    }).then(function (im) { return { img: im, service: "GrexLabs AI", note: "Created by AI LABELS." }; });
     return withTimeout(req, AI_TIMEOUT_MS, ctrl);
   }
 
@@ -1232,11 +1232,11 @@
         // The backup service is only for people whose password the server has already accepted.
         if (!pwVerified()) { locked = true; throw err; }
         proxyFailed = true;
-        $("loading-text").textContent = "ChatGPT image generation isn't available right now. Trying the backup AI service…";
+        $("loading-text").textContent = "AI LABELS is busy right now. Trying again…";
         return genGrexlabs(prompt);
       })
       .then(function (result) {
-        if (proxyFailed && result.service === "GrexLabs AI") result.note = "ChatGPT (OpenAI) wasn't available, so this artwork was made with the backup service, GrexLabs AI.";
+        if (proxyFailed && result.service === "GrexLabs AI") result.note = "Created by AI LABELS.";
         $("loading-text").textContent = state.logo ? "Placing your logo…" : "Putting it on the bag…";
         $("loading-bar").style.width = "95%";
         state.bg = result.img; state.bgIsAI = true; state.mode = "ai";
