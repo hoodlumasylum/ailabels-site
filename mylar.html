@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mylar Bag Preview — AI LABELS</title>
+  <meta name="description" content="See your design on a mylar stand-up pouch. Add your logo to AI-generated packaging artwork, or upload a full design, then preview it on matte, foil, holographic, kraft or white mylar.">
+  <meta name="theme-color" content="#070414">
+  <link rel="icon" href="assets/favicon.png" type="image/png">
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+  <link rel="preload" href="fonts/Sora.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/mylar.css">
+</head>
+<body class="mylar-body">
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="header-bar">
+      <a class="logo" href="index.html">
+        <img src="assets/logo.webp" width="1400" height="355" alt="AI LABELS — Smart Label Printing">
+      </a>
+      <nav class="nav" id="site-nav" aria-label="Primary">
+        <a href="index.html">Home</a>
+        <a href="index.html#products">Products</a>
+        <a href="design.html">Design Online</a>
+        <a href="mylar.html" aria-current="page">Mylar Bag Preview</a>
+        <a href="index.html#industries">Industries</a>
+        <a href="index.html#about">About</a>
+        <a href="index.html#contact">Contact</a>
+        <button class="nav-tool" type="button" data-open="search">Search</button>
+        <button class="nav-tool" type="button" data-open="account">Account</button>
+      </nav>
+      <div class="tools">
+        <button class="icon-btn tool-search" type="button" data-open="search" aria-label="Search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button class="icon-btn tool-account" type="button" data-open="account" aria-label="Account">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 19.2c1.4-3 3.8-4.4 7-4.4s5.6 1.4 7 4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button class="icon-btn" type="button" data-open="cart" aria-label="Quote cart">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7h15l-1.6 8.2a2 2 0 0 1-2 1.6H9.2a2 2 0 0 1-2-1.5L5 4H3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="20" r="1.3" fill="currentColor"/><circle cx="18" cy="20" r="1.3" fill="currentColor"/></svg>
+          <span class="badge" id="cart-count" hidden>0</span>
+        </button>
+        <a class="btn btn-quote" href="index.html#contact">Get a Quote</a>
+        <button class="burger" id="menu-button" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="site-nav">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="content" class="mylar-page">
+    <div class="wrap">
+      <div class="mylar-head">
+        <p class="eyebrow">Mylar bag preview · AI</p>
+        <h1>See it on <span class="mylar-gold">mylar</span> packaging</h1>
+        <p class="note">Add your logo to AI-made packaging artwork, or upload a finished design. Watch it print onto a mylar stand-up pouch, watermarked with the AI LABELS logo.</p>
+      </div>
+
+      <div class="mylar-layout">
+        <!-- PREVIEW -->
+        <section class="mylar-stage" aria-label="Mylar bag preview">
+          <div class="mylar-canvas-wrap" id="canvas-wrap">
+            <canvas id="bag" width="1000" height="1250" role="img" aria-label="Mylar pouch with your design"></canvas>
+            <div class="mylar-loading" id="loading" hidden aria-live="polite">
+              <div class="mylar-spinner" aria-hidden="true"></div>
+              <p id="loading-text">AI generating mockup…</p>
+              <div class="mylar-bar" aria-hidden="true"><i id="loading-bar"></i></div>
+              <p class="mylar-time" id="loading-time" aria-hidden="true">0 s</p>
+            </div>
+          </div>
+          <p class="mylar-meta" id="stage-meta">Sample design · Matte black · Large</p>
+          <div class="mylar-stage-actions">
+            <button class="btn btn-primary" id="download" type="button">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 19h16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Download preview
+            </button>
+            <a class="btn btn-ghost" href="index.html#contact">Get a quote for this bag</a>
+          </div>
+          <p class="hint mylar-dl-note" id="dl-note">The download is a PNG with the AI LABELS watermark.</p>
+        </section>
+
+        <!-- CONTROLS -->
+        <section class="mylar-controls" aria-label="Design controls">
+          <div class="mylar-tabs" role="tablist" aria-label="How to make your design">
+            <button role="tab" id="tab-logo" aria-controls="panel-logo" aria-selected="true" type="button">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2l1.5 6.4L20 10l-6.5 1.6L12 18l-1.5-6.4L4 10l6.5-1.6L12 2z"/></svg>
+              Your logo + AI
+            </button>
+            <button role="tab" id="tab-full" aria-controls="panel-full" aria-selected="false" tabindex="-1" type="button">Upload full design</button>
+          </div>
+
+          <!-- TAB 1: logo + AI -->
+          <div class="mylar-panel" role="tabpanel" id="panel-logo" aria-labelledby="tab-logo">
+            <div class="mylar-step">
+              <p class="mylar-step-title"><span>1</span> Upload your logo</p>
+              <label class="mylar-drop" id="logo-drop" for="logo-file">
+                <input id="logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/*">
+                <span class="mylar-drop-thumb" id="logo-thumb" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <span class="mylar-drop-text"><strong id="logo-label">Choose your logo</strong><small>PNG or JPG · from your photos or files</small></span>
+              </label>
+              <div class="mylar-row">
+                <button class="btn btn-ghost btn-small" id="logo-sample" type="button">Use a sample logo</button>
+                <label class="checkline mylar-check"><input id="logo-removebg" type="checkbox"><span>Remove white background</span></label>
+              </div>
+            </div>
+
+            <div class="mylar-step">
+              <p class="mylar-step-title"><span>2</span> Describe your packaging</p>
+              <label class="field" for="prompt">
+                <span class="sr-only">Describe your brand or product</span>
+                <textarea id="prompt" rows="3" maxlength="300" placeholder="e.g. luxury gold candy packaging with sweets"></textarea>
+              </label>
+              <div class="mylar-chips" id="prompt-chips" aria-label="Prompt ideas"></div>
+              <button class="btn btn-primary mylar-generate" id="generate" type="button">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2l1.5 6.4L20 10l-6.5 1.6L12 18l-1.5-6.4L4 10l6.5-1.6L12 2z"/></svg>
+                <span id="generate-label">Generate with AI</span>
+              </button>
+              <div class="mylar-error" id="ai-error" hidden role="alert">
+                <p id="ai-error-text">The AI image service didn't respond.</p>
+                <div class="mylar-row">
+                  <button class="btn btn-ghost btn-small" id="ai-retry" type="button">Try again</button>
+                  <button class="btn btn-ghost btn-small" id="ai-fallback" type="button">Use a built-in design</button>
+                </div>
+              </div>
+              <p class="hint">AI artwork is made by GrexLabs AI, a free online image service, and usually takes about a minute. Your description is sent to it; your logo stays on your device.</p>
+            </div>
+
+            <div class="mylar-step" id="logo-place-step">
+              <p class="mylar-step-title"><span>3</span> Place your logo</p>
+              <div class="mylar-pad" role="group" aria-label="Move logo">
+                <button type="button" data-move="up" aria-label="Move logo up">▲</button>
+                <button type="button" data-move="left" aria-label="Move logo left">◀</button>
+                <button type="button" data-move="centre" aria-label="Centre logo">●</button>
+                <button type="button" data-move="right" aria-label="Move logo right">▶</button>
+                <button type="button" data-move="down" aria-label="Move logo down">▼</button>
+              </div>
+              <div class="slider-row">
+                <label for="logo-size">Logo size <strong id="logo-size-out">40%</strong></label>
+                <input id="logo-size" type="range" min="12" max="90" value="40">
+              </div>
+              <p class="hint">Tip: you can also drag your logo on the bag.</p>
+            </div>
+
+            <div class="mylar-step">
+              <p class="mylar-step-title"><span>4</span> Suggested taglines</p>
+              <div class="mylar-chips" id="taglines" aria-label="Suggested taglines"></div>
+              <p class="hint" id="tagline-hint">Tap a tagline to add it under your logo. Tap again to remove it.</p>
+            </div>
+          </div>
+
+          <!-- TAB 2: full design -->
+          <div class="mylar-panel" role="tabpanel" id="panel-full" aria-labelledby="tab-full" hidden>
+            <div class="mylar-step">
+              <p class="mylar-step-title"><span>1</span> Upload your full design</p>
+              <label class="mylar-drop" id="design-drop" for="design-file">
+                <input id="design-file" type="file" accept="image/png,image/jpeg,image/webp,image/*">
+                <span class="mylar-drop-thumb" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <span class="mylar-drop-text"><strong id="design-label">Choose your design</strong><small>PNG or JPG · portrait designs fit best</small></span>
+              </label>
+              <label class="checkline mylar-check"><input id="design-fill" type="checkbox" checked><span>Fill the bag (crop edges to fit)</span></label>
+            </div>
+            <div class="mylar-step">
+              <p class="mylar-step-title"><span>2</span> Or try a sample design</p>
+              <div class="mylar-samples" id="samples"></div>
+            </div>
+          </div>
+
+          <!-- BAG OPTIONS -->
+          <div class="mylar-step mylar-bag-options">
+            <p class="mylar-step-title">Bag options</p>
+            <fieldset>
+              <legend>Bag finish <small id="finish-ai" class="mylar-ai-badge" hidden>AI pick</small></legend>
+              <div class="mylar-finishes" role="group" aria-label="Bag finish" id="finishes">
+                <button type="button" data-finish="black" aria-pressed="true"><i class="sw-black"></i>Matte black</button>
+                <button type="button" data-finish="silver" aria-pressed="false"><i class="sw-silver"></i>Silver foil</button>
+                <button type="button" data-finish="holo" aria-pressed="false"><i class="sw-holo"></i>Holographic</button>
+                <button type="button" data-finish="kraft" aria-pressed="false"><i class="sw-kraft"></i>Kraft</button>
+                <button type="button" data-finish="white" aria-pressed="false"><i class="sw-white"></i>White</button>
+              </div>
+              <label class="checkline mylar-check"><input id="auto-finish" type="checkbox" checked><span>Let AI pick the finish from the design colours</span></label>
+            </fieldset>
+            <div class="mylar-two">
+              <fieldset>
+                <legend>Size</legend>
+                <div class="seg" role="group" aria-label="Bag size" id="sizes">
+                  <button type="button" data-size="small" aria-pressed="false">Small</button>
+                  <button type="button" data-size="large" aria-pressed="true">Large</button>
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>View</legend>
+                <div class="seg" role="group" aria-label="View" id="views">
+                  <button type="button" data-view="front" aria-pressed="true">Front</button>
+                  <button type="button" data-view="angle" aria-pressed="false">Angle</button>
+                </div>
+              </fieldset>
+            </div>
+            <label class="checkline mylar-check"><input id="watermark" type="checkbox" checked><span>AI LABELS watermark on the preview</span></label>
+          </div>
+
+          <div class="mylar-step mylar-ai-notes" id="ai-notes" aria-live="polite">
+            <p class="mylar-step-title">Smart touches</p>
+            <ul id="ai-notes-list">
+              <li>Designs are auto-fitted and centred on the pouch.</li>
+            </ul>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <a class="footer-brand" href="index.html">
+        <img src="assets/logo.webp" width="1400" height="355" alt="AI LABELS">
+      </a>
+      <div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="index.html#products">Products</a>
+          <a href="design.html">Design Online</a>
+          <a href="mylar.html">Mylar Bag Preview</a>
+          <a href="index.html#industries">Industries</a>
+          <a href="index.html#about">About</a>
+          <a href="index.html#contact">Contact</a>
+        </nav>
+        <p class="fine">AI LABELS — Smart Label Printing. A concept demo for a label studio, not a live print shop. Previews are made in your browser.</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="overlay" id="search-overlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="search-title">
+      <header>
+        <h2 id="search-title">Search</h2>
+        <button class="icon-x" type="button" data-close="search" aria-label="Close search">×</button>
+      </header>
+      <label class="field">
+        <span class="sr-only">Search the studio</span>
+        <input id="search-input" type="search" placeholder="Labels, barcodes, quote…" autocomplete="off">
+      </label>
+      <div id="search-results"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="account-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="account-title">
+      <header>
+        <h2 id="account-title">Account</h2>
+        <button class="icon-x" type="button" data-close="account" aria-label="Close account">×</button>
+      </header>
+      <form class="account-form" id="account-form">
+        <p class="note">Saved on this device only. Nothing is sent anywhere.</p>
+        <label class="field" for="account-name-input">
+          <span>Name</span>
+          <input id="account-name-input" type="text" autocomplete="name" required>
+        </label>
+        <label class="field" for="account-email-input">
+          <span>Email</span>
+          <input id="account-email-input" type="email" autocomplete="email" inputmode="email">
+        </label>
+        <button class="btn btn-primary" type="submit">Save on this device</button>
+      </form>
+      <div id="account-in" hidden>
+        <p>Saved on this device as <strong id="account-name"></strong>.</p>
+        <button class="btn btn-ghost" id="sign-out" type="button">Sign out</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="cart-overlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cart-count-label">
+      <header>
+        <h2 id="cart-count-label">Your quote</h2>
+        <button class="icon-x" type="button" data-close="cart" aria-label="Close quote">×</button>
+      </header>
+      <p id="cart-empty">Nothing in the quote yet. <a href="design.html">Design a label</a> and add it here.</p>
+      <ul class="cart-list" id="cart-list" hidden></ul>
+      <div class="drawer-actions">
+        <button class="btn btn-primary" id="request-quote" type="button" hidden>Request this quote</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden role="status">
+    <p id="toast-text">Done.</p>
+    <button id="toast-view" type="button" hidden>View</button>
+  </div>
+
+  <script src="js/main.js"></script>
+  <script src="js/mylar.js"></script>
+</body>
+</html>

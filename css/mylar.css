@@ -1,0 +1,188 @@
+/* Mylar Bag Preview page */
+.mylar-page { padding: 22px 0 48px; }
+.mylar-head { display: grid; gap: 8px; margin-bottom: 18px; }
+.mylar-head h1 { font-size: clamp(1.8rem, 6vw, 3rem); }
+.mylar-gold {
+  background: linear-gradient(100deg, #f7d27a, #e8b84a 45%, #fff1c2 70%, #d99a2b);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.mylar-layout { display: grid; gap: 18px; }
+
+.mylar-stage {
+  display: grid; gap: 10px; justify-items: center;
+  padding: 12px; border-radius: 24px;
+  background: linear-gradient(160deg, rgba(40, 22, 80, 0.55), rgba(10, 6, 26, 0.75));
+  border: 1.5px solid rgba(168, 140, 255, 0.4);
+  box-shadow: 0 0 34px rgba(124, 58, 237, 0.25), inset 0 1px 0 rgba(255,255,255,0.06);
+}
+.mylar-canvas-wrap { position: relative; width: 100%; max-width: 520px; }
+#bag { display: block; width: 100%; height: auto; border-radius: 18px; touch-action: pan-y; }
+#bag.can-drag { touch-action: none; cursor: grab; }
+#bag.dragging { cursor: grabbing; }
+
+.mylar-loading {
+  position: absolute; inset: 0; border-radius: 18px;
+  display: grid; place-content: center; justify-items: center; gap: 12px;
+  background: rgba(7, 4, 20, 0.72); backdrop-filter: blur(6px);
+  text-align: center; padding: 20px;
+}
+.mylar-loading[hidden] { display: none; }
+.mylar-loading p { font-weight: 700; letter-spacing: 0.01em; }
+.mylar-spinner {
+  width: 54px; height: 54px; border-radius: 50%;
+  border: 4px solid rgba(255,255,255,0.12);
+  border-top-color: #e8b84a; border-right-color: #22d3ee;
+  animation: mylarSpin 0.9s linear infinite;
+}
+@keyframes mylarSpin { to { transform: rotate(360deg); } }
+.mylar-bar { width: min(240px, 70vw); height: 6px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.mylar-bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, #a855f7, #22d3ee, #e8b84a); transition: width 0.4s ease; }
+
+.mylar-meta { color: var(--soft); font-size: 0.85rem; text-align: center; }
+.mylar-stage-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; width: 100%; }
+.mylar-stage-actions .btn { flex: 1 1 180px; }
+.mylar-dl-note { text-align: center; }
+
+.mylar-controls { display: grid; gap: 14px; align-content: start; }
+.mylar-tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px;
+  border-radius: 999px; background: rgba(255,255,255,0.05); border: 1px solid var(--line);
+}
+.mylar-tabs button {
+  min-height: 46px; border: 0; border-radius: 999px; background: transparent;
+  color: var(--muted); font-weight: 700; font-size: 0.92rem;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+.mylar-tabs button[aria-selected="true"] {
+  color: #fff; background: linear-gradient(100deg, #6d28d9, #a855f7 55%, #d946ef);
+  box-shadow: 0 6px 18px rgba(168, 85, 247, 0.35);
+}
+.mylar-panel { display: grid; gap: 14px; }
+.mylar-panel[hidden] { display: none; }
+
+.mylar-step {
+  display: grid; gap: 10px; padding: 14px; border-radius: 18px;
+  background: rgba(255,255,255,0.035); border: 1px solid rgba(168, 140, 255, 0.24);
+}
+.mylar-step-title { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.mylar-step-title span {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  font-size: 0.82rem; color: #1a1205;
+  background: linear-gradient(135deg, #f7d27a, #d99a2b);
+}
+.mylar-step fieldset { display: grid; gap: 8px; }
+
+.mylar-drop {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+  border-radius: 16px; border: 1.5px dashed rgba(232, 184, 74, 0.6);
+  background: rgba(232, 184, 74, 0.06); cursor: pointer; min-height: 72px;
+  position: relative;
+}
+.mylar-drop.over { background: rgba(232, 184, 74, 0.16); border-style: solid; }
+.mylar-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.mylar-drop:focus-within { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.mylar-drop-thumb {
+  flex: 0 0 56px; width: 56px; height: 56px; border-radius: 12px; display: grid; place-items: center;
+  background: rgba(255,255,255,0.08); color: #f7d27a; overflow: hidden;
+  background-image:
+    linear-gradient(45deg, rgba(255,255,255,0.06) 25%, transparent 25%, transparent 75%, rgba(255,255,255,0.06) 75%),
+    linear-gradient(45deg, rgba(255,255,255,0.06) 25%, transparent 25%, transparent 75%, rgba(255,255,255,0.06) 75%);
+  background-size: 12px 12px; background-position: 0 0, 6px 6px;
+}
+.mylar-drop-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.mylar-drop-text { display: grid; gap: 2px; min-width: 0; }
+.mylar-drop-text strong { overflow-wrap: anywhere; }
+.mylar-drop-text small { color: var(--soft); }
+
+.mylar-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn-small { min-height: 40px; padding: 8px 14px; font-size: 0.88rem; }
+.mylar-check { font-size: 0.9rem; }
+.mylar-check input { width: 20px; height: 20px; accent-color: #a855f7; }
+
+#prompt {
+  width: 100%; resize: vertical; min-height: 84px; padding: 12px 14px; border-radius: 14px;
+  background: rgba(7, 4, 20, 0.6); border: 1px solid var(--line); color: var(--ink);
+}
+.mylar-generate { width: 100%; }
+.mylar-generate[disabled] { opacity: 0.6; cursor: progress; }
+
+.mylar-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.mylar-chips button {
+  min-height: 38px; padding: 6px 12px; border-radius: 999px; font-size: 0.84rem;
+  border: 1px solid rgba(168, 140, 255, 0.4); background: rgba(124, 58, 237, 0.12); color: var(--ink);
+}
+.mylar-chips button[aria-pressed="true"] { border-color: #e8b84a; background: rgba(232, 184, 74, 0.18); color: #ffe9b0; }
+
+.mylar-error {
+  display: grid; gap: 8px; padding: 12px; border-radius: 14px;
+  background: rgba(244, 63, 94, 0.12); border: 1px solid rgba(251, 113, 133, 0.5);
+}
+.mylar-error[hidden] { display: none; }
+.mylar-error p { color: #fecdd3; font-size: 0.92rem; }
+
+.mylar-pad {
+  display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 48px); gap: 6px; justify-content: center;
+}
+.mylar-pad button {
+  border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,0.06); color: var(--ink); font-size: 1rem;
+}
+.mylar-pad button:active { background: rgba(168, 85, 247, 0.35); }
+.mylar-pad [data-move="up"] { grid-column: 2; grid-row: 1; }
+.mylar-pad [data-move="left"] { grid-column: 1; grid-row: 2; }
+.mylar-pad [data-move="centre"] { grid-column: 2; grid-row: 2; color: #f7d27a; }
+.mylar-pad [data-move="right"] { grid-column: 3; grid-row: 2; }
+.mylar-pad [data-move="down"] { grid-column: 2; grid-row: 3; }
+#logo-place-step.is-disabled { opacity: 0.55; }
+
+.mylar-samples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.mylar-samples button {
+  padding: 4px; border-radius: 12px; border: 2px solid transparent; background: rgba(255,255,255,0.05);
+  display: grid; gap: 4px; font-size: 0.76rem; color: var(--muted);
+}
+.mylar-samples button img { width: 100%; aspect-ratio: 5 / 7; object-fit: cover; border-radius: 8px; display: block; }
+.mylar-samples button[aria-pressed="true"] { border-color: #e8b84a; color: #ffe9b0; }
+
+.mylar-finishes { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.mylar-finishes button {
+  display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 6px 10px; border-radius: 12px;
+  border: 1px solid var(--line); background: rgba(255,255,255,0.04); font-size: 0.86rem; text-align: left;
+}
+.mylar-finishes button[aria-pressed="true"] { border-color: #e8b84a; box-shadow: 0 0 0 1px #e8b84a, 0 0 14px rgba(232, 184, 74, 0.3); }
+.mylar-finishes i { flex: 0 0 26px; width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.35); }
+.sw-black { background: radial-gradient(circle at 35% 30%, #3a3a44, #0c0c10 70%); }
+.sw-silver { background: linear-gradient(135deg, #f4f6f8, #9aa3ad 40%, #e6eaee 60%, #6f7882); }
+.sw-holo { background: conic-gradient(from 40deg, #ff9ad5, #ffe59a, #9affc8, #9ad5ff, #c79aff, #ff9ad5); }
+.sw-kraft { background: linear-gradient(135deg, #c89a62, #9c6f3e); }
+.sw-white { background: linear-gradient(135deg, #ffffff, #d9dbe3); }
+.mylar-ai-badge {
+  margin-left: 6px; padding: 2px 8px; border-radius: 99px; font-size: 0.7rem; font-weight: 700;
+  color: #06202a; background: linear-gradient(90deg, #3ee0ff, #c084fc);
+}
+.mylar-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+.mylar-ai-notes ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 0.88rem; display: grid; gap: 4px; }
+
+/* Homepage promo card for the mylar preview */
+.mylar-promo {
+  display: grid; gap: 14px; padding: 20px; border-radius: 24px; align-items: center;
+  background:
+    radial-gradient(420px 220px at 100% 0%, rgba(232, 184, 74, 0.18), transparent 60%),
+    linear-gradient(150deg, rgba(40, 22, 80, 0.7), rgba(10, 6, 26, 0.85));
+  border: 1.5px solid rgba(232, 184, 74, 0.45);
+  box-shadow: 0 0 30px rgba(124, 58, 237, 0.25);
+}
+.mylar-promo h2 { font-size: clamp(1.5rem, 4.5vw, 2.3rem); }
+.mylar-promo-copy { display: grid; gap: 10px; justify-items: start; }
+.mylar-promo img { width: min(100%, 300px); justify-self: center; border-radius: 16px; }
+
+@media (min-width: 900px) {
+  .mylar-page { padding-top: 36px; }
+  .mylar-layout { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 26px; align-items: start; }
+  .mylar-stage { position: sticky; top: calc(var(--header) + 16px); padding: 18px; }
+  .mylar-promo { grid-template-columns: 1.3fr 1fr; padding: 28px 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mylar-spinner { animation-duration: 2s; }
+}
+
+.mylar-time { font-size: 0.8rem; color: var(--soft); font-weight: 600; }

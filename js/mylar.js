@@ -1,0 +1,1030 @@
+/* AI LABELS — Mylar Bag Preview.
+   Everything renders in the browser. The only network call is the optional
+   AI artwork request to GrexLabs AI (no key). The user's logo never leaves the device. */
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var bag = $("bag");
+  var ctx = bag.getContext("2d");
+  var W = bag.width, H = bag.height;
+
+  var DW = 800, DH = 1120; // flat artwork size (print area)
+  var design = document.createElement("canvas"); design.width = DW; design.height = DH;
+  var dctx = design.getContext("2d", { willReadFrequently: true });
+  var art = document.createElement("canvas"); art.width = DW; art.height = DH; // printed design incl. watermark
+  var actx = art.getContext("2d");
+
+  var SAMPLES = [
+    { src: "assets/mylar/sample-gold-sweets.jpg", name: "Golden Sweets" },
+    { src: "assets/mylar/sample-coffee.jpg", name: "Mountain Coffee" },
+    { src: "assets/mylar/sample-aura.jpg", name: "Aura Bath Salts" }
+  ];
+  var PROMPT_IDEAS = [
+    "luxury gold candy packaging with sweets",
+    "premium dark roast coffee, kraft and gold",
+    "pastel holographic bath salts, lavender",
+    "bold neon energy drink, electric blue"
+  ];
+
+  var state = {
+    tab: "logo",
+    mode: "sample",          // sample | full | ai
+    bg: null,                // background / full design image
+    bgName: "Sample design",
+    fill: true,
+    logo: null,              // original logo image
+    logoSrc: null,
+    logoClean: null,         // white removed
+    removeWhite: false,
+    logoX: 0.5, logoY: 0.42, logoScale: 0.40,
+    tagline: "",
+    finish: "black",
+    autoFinish: true,
+    aiPicked: false,
+    size: "large",
+    view: "front",
+    watermark: true
+  };
+
+  var logoImg = new Image();
+  var wmLogo = null;   // trimmed AI LABELS logo
+  var notes = [];
+
+  /* ---------- helpers ---------- */
+  function loadImage(src, cors) {
+    return new Promise(function (resolve, reject) {
+      var im = new Image();
+      if (cors) im.crossOrigin = "anonymous";
+      im.onload = function () { resolve(im); };
+      im.onerror = function () { reject(new Error("image load failed")); };
+      im.src = src;
+    });
+  }
+  function fileToImage(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !/^image\//.test(file.type || "image/")) { reject(new Error("Please choose an image file (PNG or JPG).")); return; }
+      var url = URL.createObjectURL(file);
+      loadImage(url).then(function (im) { resolve({ img: im, url: url }); }, function () {
+        URL.revokeObjectURL(url);
+        reject(new Error("That image couldn't be opened. Please try a PNG or JPG."));
+      });
+    });
+  }
+  function showToast(msg) {
+    var el = $("toast"), t = $("toast-text");
+    if (!el || !t) return;
+    t.textContent = msg; el.hidden = false;
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(function () { el.hidden = true; }, 3600);
+  }
+  function setNotes(list) {
+    notes = list;
+    var ul = $("ai-notes-list");
+    ul.innerHTML = "";
+    list.forEach(function (n) { var li = document.createElement("li"); li.textContent = n; ul.appendChild(li); });
+  }
+
+  /* ---------- colour analysis (auto finish) ---------- */
+  function analyse(canvas) {
+    var c = document.createElement("canvas"); c.width = 48; c.height = 64;
+    var x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(canvas, 0, 0, 48, 64);
+    var d = x.getImageData(0, 0, 48, 64).data;
+    var lum = 0, sat = 0, n = 0, hueBins = new Array(12).fill(0), gold = 0, warm = 0;
+    for (var i = 0; i < d.length; i += 4) {
+      var r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+      var mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, s = mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * l - 1));
+      var h = 0;
+      if (mx !== mn) {
+        if (mx === r) h = ((g - b) / (mx - mn)) % 6; else if (mx === g) h = (b - r) / (mx - mn) + 2; else h = (r - g) / (mx - mn) + 4;
+        h = (h * 60 + 360) % 360;
+      }
+      lum += l; sat += s; n++;
+      if (s > 0.25) hueBins[Math.floor(h / 30) % 12] += s;
+      if (h >= 32 && h <= 58 && s > 0.3 && l > 0.3) gold++;
+      if (h >= 18 && h < 45 && s > 0.2 && l < 0.6) warm++;
+    }
+    lum /= n; sat /= n; gold /= n; warm /= n;
+    var used = hueBins.filter(function (v) { return v > n * 0.04; }).length;
+    return { lum: lum, sat: sat, gold: gold, warm: warm, hues: used };
+  }
+  function pickFinish(a) {
+    if (a.hues >= 4 && a.sat > 0.3) return { finish: "holo", why: "lots of bright colours" };
+    if (a.gold > 0.12) return { finish: a.lum < 0.4 ? "black" : "silver", why: a.lum < 0.4 ? "gold tones on a dark background" : "gold tones on a lighter background" };
+    if (a.warm > 0.3 && a.lum > 0.35 && a.lum < 0.75) return { finish: "kraft", why: "warm, earthy colours" };
+    if (a.lum < 0.38) return { finish: "black", why: "a dark design" };
+    if (a.sat < 0.14) return { finish: "silver", why: "soft, neutral colours" };
+    if (a.lum > 0.7) return { finish: "white", why: "a light design" };
+    return { finish: "silver", why: "the overall colour balance" };
+  }
+  var FINISH_NAMES = { black: "Matte black", silver: "Silver foil", holo: "Holographic", kraft: "Kraft", white: "White" };
+
+  /* ---------- white background removal ---------- */
+  function removeWhiteBg(img) {
+    var c = document.createElement("canvas");
+    var k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    var x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(img, 0, 0, c.width, c.height);
+    var id = x.getImageData(0, 0, c.width, c.height), d = id.data;
+    for (var i = 0; i < d.length; i += 4) {
+      var mn = Math.min(d[i], d[i + 1], d[i + 2]);
+      // near-white -> transparent, soft edge between 225 and 250
+      if (mn >= 250) d[i + 3] = 0;
+      else if (mn > 225) d[i + 3] = Math.round(d[i + 3] * (250 - mn) / 25);
+    }
+    x.putImageData(id, 0, 0);
+    return c;
+  }
+  function currentLogo() {
+    if (!state.logo) return null;
+    if (state.removeWhite) {
+      if (!state.logoClean) state.logoClean = removeWhiteBg(state.logo);
+      return state.logoClean;
+    }
+    return state.logo;
+  }
+  function logoSize(l) { return { w: l.naturalWidth || l.width, h: l.naturalHeight || l.height }; }
+
+  /* ---------- design composition ---------- */
+  function drawCover(x, img, fill, bgColour) {
+    var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    if (!fill) { x.fillStyle = bgColour || "#111"; x.fillRect(0, 0, DW, DH); }
+    var s = fill ? Math.max(DW / iw, DH / ih) : Math.min(DW / iw, DH / ih);
+    var w = iw * s, h = ih * s;
+    x.drawImage(img, (DW - w) / 2, (DH - h) / 2, w, h);
+  }
+
+  function logoRect() {
+    var l = currentLogo(); if (!l) return null;
+    var s = logoSize(l);
+    var w = DW * state.logoScale, h = w * s.h / s.w;
+    if (h > DH * 0.8) { h = DH * 0.8; w = h * s.w / s.h; }
+    return { x: DW * state.logoX - w / 2, y: DH * state.logoY - h / 2, w: w, h: h, img: l };
+  }
+
+  function buildDesign() {
+    dctx.clearRect(0, 0, DW, DH);
+    if (state.bg) {
+      drawCover(dctx, state.bg, state.mode === "full" ? state.fill : true, finishBase());
+    } else {
+      dctx.fillStyle = "#1a1030"; dctx.fillRect(0, 0, DW, DH);
+    }
+    if (state.tab === "logo" && state.mode !== "full") {
+      var r = logoRect();
+      if (r) {
+        dctx.save();
+        dctx.shadowColor = "rgba(0,0,0,0.35)"; dctx.shadowBlur = 24; dctx.shadowOffsetY = 8;
+        dctx.drawImage(r.img, r.x, r.y, r.w, r.h);
+        dctx.restore();
+        if (state.tagline) drawTagline(r);
+      } else if (state.tagline) {
+        drawTagline({ x: DW * 0.1, y: DH * 0.42, w: DW * 0.8, h: 0 });
+      }
+    }
+  }
+  function drawTagline(r) {
+    var text = state.tagline.toUpperCase();
+    var size = 58;
+    dctx.save();
+    dctx.font = "700 " + size + "px Sora, sans-serif";
+    while (dctx.measureText(text).width > DW * 0.82 && size > 22) { size -= 2; dctx.font = "700 " + size + "px Sora, sans-serif"; }
+    var y = Math.min(DH * 0.9, r.y + r.h + size * 1.4);
+    var tw = dctx.measureText(text).width;
+    // pick text colour from what's behind it
+    var px = dctx.getImageData(Math.max(0, DW / 2 - 10), Math.max(0, Math.min(DH - 1, y - size / 2)), 20, 4).data;
+    var lum = 0; for (var i = 0; i < px.length; i += 4) lum += (px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114) / 255;
+    lum /= px.length / 4;
+    dctx.textAlign = "center"; dctx.textBaseline = "middle";
+    try { dctx.letterSpacing = "4px"; } catch (e) {}
+    dctx.lineWidth = 8; dctx.lineJoin = "round";
+    dctx.strokeStyle = lum > 0.55 ? "rgba(255,255,255,0.55)" : "rgba(0,0,0,0.55)";
+    dctx.strokeText(text, DW / 2, y);
+    dctx.fillStyle = lum > 0.55 ? "#1a1205" : "#f7d27a";
+    dctx.fillText(text, DW / 2, y);
+    dctx.restore();
+  }
+  function finishBase() {
+    return { black: "#121216", silver: "#c9ced4", holo: "#d9d2ee", kraft: "#b5895a", white: "#f4f4f6" }[state.finish];
+  }
+
+  function buildArt(withWatermark) {
+    actx.clearRect(0, 0, DW, DH);
+    actx.drawImage(design, 0, 0);
+    if (withWatermark && wmLogo) drawWatermark(actx);
+  }
+  function drawWatermark(x) {
+    var lw = DW * 0.46, lh = lw * wmLogo.height / wmLogo.width;
+    x.save();
+    x.translate(DW / 2, DH / 2);
+    x.rotate(-Math.PI / 6);
+    var stepX = lw * 1.18, stepY = lh * 3.1;
+    var row = 0;
+    for (var yy = -DH; yy <= DH; yy += stepY, row++) {
+      for (var xx = -DW * 1.2 + (row % 2 ? stepX / 2 : 0); xx <= DW * 1.2; xx += stepX) {
+        x.globalAlpha = 0.30;
+        x.drawImage(wmLogo, xx - lw / 2 + 2, yy - lh / 2 + 2, lw, lh);
+        x.globalAlpha = 0.42;
+        x.drawImage(wmLogo, xx - lw / 2, yy - lh / 2, lw, lh);
+      }
+    }
+    x.restore();
+  }
+
+  /* ---------- pouch geometry ---------- */
+  function pouchGeom() {
+    var big = state.size === "large";
+    var pw = big ? 640 : 500, ph = big ? 1060 : 800;
+    var cx = state.view === "angle" ? W / 2 - 40 : W / 2;
+    var top = (H - ph) / 2 - 20;
+    return { x: cx - pw / 2, y: top, w: pw, h: ph, cx: cx };
+  }
+  function pouchPath(p, inset) {
+    inset = inset || 0;
+    var x = p.x + inset, y = p.y + inset, w = p.w - inset * 2, h = p.h - inset * 2;
+    var r = 34, br = 58;
+    var path = new Path2D();
+    path.moveTo(x + r, y);
+    path.lineTo(x + w - r, y);
+    path.quadraticCurveTo(x + w, y, x + w, y + r);
+    path.lineTo(x + w, y + h - br);
+    path.quadraticCurveTo(x + w, y + h, x + w - br, y + h);
+    path.lineTo(x + br, y + h);
+    path.quadraticCurveTo(x, y + h, x, y + h - br);
+    path.lineTo(x, y + r);
+    path.quadraticCurveTo(x, y, x + r, y);
+    path.closePath();
+    return path;
+  }
+  function printRect(p) {
+    var side = p.w * 0.045;
+    return { x: p.x + side, y: p.y + p.h * 0.125, w: p.w - side * 2, h: p.h * 0.80 };
+  }
+
+  function finishPaint(c, p) {
+    var g;
+    switch (state.finish) {
+      case "silver":
+        g = c.createLinearGradient(p.x, 0, p.x + p.w, 0);
+        g.addColorStop(0, "#6d747c"); g.addColorStop(0.12, "#c9ced4"); g.addColorStop(0.3, "#f5f7f9");
+        g.addColorStop(0.5, "#aeb5bd"); g.addColorStop(0.72, "#eef1f4"); g.addColorStop(0.88, "#b9c0c7"); g.addColorStop(1, "#666d75");
+        return g;
+      case "holo":
+        g = c.createLinearGradient(p.x, p.y, p.x + p.w, p.y + p.h);
+        g.addColorStop(0, "#ffb3e6"); g.addColorStop(0.2, "#ffe9a3"); g.addColorStop(0.4, "#a8ffd8");
+        g.addColorStop(0.6, "#a3d8ff"); g.addColorStop(0.8, "#d3b3ff"); g.addColorStop(1, "#ffb3d9");
+        return g;
+      case "kraft":
+        g = c.createLinearGradient(p.x, 0, p.x + p.w, 0);
+        g.addColorStop(0, "#7d5730"); g.addColorStop(0.2, "#b5885a"); g.addColorStop(0.55, "#c69a68"); g.addColorStop(0.85, "#a87a4a"); g.addColorStop(1, "#74502c");
+        return g;
+      case "white":
+        g = c.createLinearGradient(p.x, 0, p.x + p.w, 0);
+        g.addColorStop(0, "#bfc2cb"); g.addColorStop(0.15, "#f1f2f5"); g.addColorStop(0.5, "#ffffff"); g.addColorStop(0.85, "#ececf0"); g.addColorStop(1, "#b8bbc4");
+        return g;
+      default:
+        g = c.createLinearGradient(p.x, 0, p.x + p.w, 0);
+        g.addColorStop(0, "#050507"); g.addColorStop(0.18, "#1c1c22"); g.addColorStop(0.5, "#26262e"); g.addColorStop(0.82, "#17171c"); g.addColorStop(1, "#040406");
+        return g;
+    }
+  }
+
+  /* map a point in print-rect space (u,v in 0..1) to canvas, with curve + angle */
+  function mapper(pr) {
+    var angle = state.view === "angle";
+    return function (u, v) {
+      var uu = u, vv = v;
+      var x, y;
+      if (angle) {
+        // perspective: right side recedes
+        var k = 1 - 0.20 * uu;           // vertical scale at column u
+        var px = pr.x + pr.w * 0.98 * (uu * 1.06) / (1 + 0.06 * uu);
+        var midY = pr.y + pr.h / 2;
+        y = midY + (vv - 0.5) * pr.h * k;
+        x = pr.x + (px - pr.x);
+        // slight bow
+        y += Math.sin(uu * Math.PI) * pr.h * 0.012 * (vv < 0.5 ? -1 : 1) * 0.6;
+      } else {
+        // cylindrical curve: columns compress toward the edges, top/bottom bow outward
+        var t = (uu - 0.5) * 2;
+        x = pr.x + pr.w * (0.5 + 0.5 * Math.sin(t * Math.PI / 2) / Math.sin(Math.PI / 2) * 1.0 * (1 - 0.0));
+        x = pr.x + pr.w * uu + pr.w * 0.035 * Math.sin(t * Math.PI) * t * 0; // keep linear x, curve via v
+        var bow = Math.cos(t * Math.PI / 2);
+        y = pr.y + pr.h * vv + (vv - 0.5) * 2 * pr.h * 0.012 * (1 - bow) * -1;
+        y += (0.5 - bow) * 0; 
+      }
+      return [x, y];
+    };
+  }
+
+  function drawTriangle(c, img, s0, s1, s2, d0, d1, d2) {
+    c.save();
+    c.beginPath();
+    // expand slightly to avoid seams
+    var cx = (d0[0] + d1[0] + d2[0]) / 3, cy = (d0[1] + d1[1] + d2[1]) / 3;
+    function ex(d) { var dx = d[0] - cx, dy = d[1] - cy, l = Math.hypot(dx, dy) || 1; return [d[0] + dx / l * 0.6, d[1] + dy / l * 0.6]; }
+    var e0 = ex(d0), e1 = ex(d1), e2 = ex(d2);
+    c.moveTo(e0[0], e0[1]); c.lineTo(e1[0], e1[1]); c.lineTo(e2[0], e2[1]); c.closePath();
+    c.clip();
+    // affine map taking source triangle (s0,s1,s2) to destination triangle (d0,d1,d2)
+    var su1 = s1[0] - s0[0], sv1 = s1[1] - s0[1], su2 = s2[0] - s0[0], sv2 = s2[1] - s0[1];
+    var det = su1 * sv2 - su2 * sv1;
+    if (Math.abs(det) < 1e-9) { c.restore(); return; }
+    var du1 = d1[0] - d0[0], dv1 = d1[1] - d0[1], du2 = d2[0] - d0[0], dv2 = d2[1] - d0[1];
+    var m11 = (du1 * sv2 - du2 * sv1) / det;
+    var m21 = (du2 * su1 - du1 * su2) / det;
+    var m12 = (dv1 * sv2 - dv2 * sv1) / det;
+    var m22 = (dv2 * su1 - dv1 * su2) / det;
+    var dx = d0[0] - m11 * s0[0] - m21 * s0[1];
+    var dy = d0[1] - m12 * s0[0] - m22 * s0[1];
+    c.transform(m11, m12, m21, m22, dx, dy);
+    c.drawImage(img, 0, 0);
+    c.restore();
+  }
+
+  function drawArtOnPouch(c, pr, img) {
+    var map = mapper(pr);
+    var cols = 18, rows = 10;
+    for (var j = 0; j < rows; j++) {
+      for (var i = 0; i < cols; i++) {
+        var u0 = i / cols, u1 = (i + 1) / cols, v0 = j / rows, v1 = (j + 1) / rows;
+        var s00 = [u0 * DW, v0 * DH], s10 = [u1 * DW, v0 * DH], s01 = [u0 * DW, v1 * DH], s11 = [u1 * DW, v1 * DH];
+        var d00 = map(u0, v0), d10 = map(u1, v0), d01 = map(u0, v1), d11 = map(u1, v1);
+        drawTriangle(c, img, s00, s10, s11, d00, d10, d11);
+        drawTriangle(c, img, s00, s11, s01, d00, d11, d01);
+      }
+    }
+  }
+
+  function drawScene(c, withWatermark) {
+    paintBackground(c);
+    drawSceneBody(c, withWatermark);
+  }
+  function paintBackground(c) {
+    // studio background
+    var bg = c.createRadialGradient(W * 0.5, H * 0.35, 80, W * 0.5, H * 0.5, H * 0.75);
+    bg.addColorStop(0, "#221544"); bg.addColorStop(0.55, "#0e0922"); bg.addColorStop(1, "#05030d");
+    c.fillStyle = bg; c.fillRect(0, 0, W, H);
+    var glow = c.createRadialGradient(W * 0.5, H * 0.45, 10, W * 0.5, H * 0.45, W * 0.55);
+    glow.addColorStop(0, "rgba(124,58,237,0.28)"); glow.addColorStop(1, "rgba(124,58,237,0)");
+    c.fillStyle = glow; c.fillRect(0, 0, W, H);
+  }
+
+  function drawSceneBody(c, withWatermark) {
+    var p = pouchGeom();
+    var angle = state.view === "angle";
+
+    c.save();
+    if (angle) { c.translate(p.cx, p.y + p.h / 2); c.transform(1, 0.0, -0.06, 1, 0, 0); c.translate(-p.cx, -(p.y + p.h / 2)); }
+
+    // floor shadow
+    c.save();
+    c.filter = "blur(26px)";
+    c.fillStyle = "rgba(0,0,0,0.65)";
+    c.beginPath(); c.ellipse(p.cx + (angle ? 50 : 0), p.y + p.h + 26, p.w * 0.56, 34, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
+
+    // side gusset for angle view
+    if (angle) {
+      c.save();
+      var sg = c.createLinearGradient(p.x + p.w - 10, 0, p.x + p.w + 90, 0);
+      sg.addColorStop(0, shade(finishBase(), -0.45)); sg.addColorStop(1, shade(finishBase(), -0.15));
+      c.fillStyle = sg;
+      c.beginPath();
+      c.moveTo(p.x + p.w - 6, p.y + 30);
+      c.lineTo(p.x + p.w + 78, p.y + 70);
+      c.lineTo(p.x + p.w + 78, p.y + p.h - 50);
+      c.lineTo(p.x + p.w - 6, p.y + p.h - 16);
+      c.closePath(); c.fill();
+      c.restore();
+    }
+
+    var path = pouchPath(p);
+    c.save();
+    c.shadowColor = "rgba(0,0,0,0.55)"; c.shadowBlur = 40; c.shadowOffsetY = 18;
+    c.fillStyle = finishPaint(c, p);
+    c.fill(path);
+    c.restore();
+
+    // kraft fibre texture
+    if (state.finish === "kraft") {
+      c.save(); c.clip(path);
+      c.globalAlpha = 0.08;
+      for (var k = 0; k < 260; k++) {
+        var yy = p.y + ((k * 97) % p.h), xx = p.x + ((k * 53) % p.w);
+        c.strokeStyle = k % 2 ? "#3b240f" : "#f1d7b0"; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(xx, yy); c.lineTo(xx + 30 + (k % 40), yy + 2); c.stroke();
+      }
+      c.restore();
+    }
+
+    // printed design
+    var pr = printRect(p);
+    buildArt(withWatermark);
+    c.save();
+    c.clip(path);
+    var clipPrint = new Path2D();
+    clipPrint.rect(pr.x - 2, pr.y, pr.w + 4, pr.h);
+    c.clip(clipPrint);
+    drawArtOnPouch(c, pr, art);
+    // print sits under the film: subtle darkening at the edges
+    c.restore();
+
+    // heat-seal bands (top & bottom) with ridges
+    c.save(); c.clip(path);
+    drawSeal(c, p, p.y, p.h * 0.085, true);
+    drawSeal(c, p, p.y + p.h * 0.945, p.h * 0.055, false);
+    // tear notches
+    c.fillStyle = "#070414";
+    var ny = p.y + p.h * 0.085 + 16;
+    c.beginPath(); c.moveTo(p.x, ny - 11); c.lineTo(p.x + 18, ny); c.lineTo(p.x, ny + 11); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(p.x + p.w, ny - 11); c.lineTo(p.x + p.w - 18, ny); c.lineTo(p.x + p.w, ny + 11); c.closePath(); c.fill();
+    // hang hole
+    c.fillStyle = "rgba(5,3,13,0.95)";
+    c.beginPath(); c.arc(p.cx, p.y + p.h * 0.042, 11, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = "rgba(255,255,255,0.25)"; c.lineWidth = 2; c.stroke();
+    // zipper line
+    var zy = p.y + p.h * 0.108;
+    c.strokeStyle = "rgba(255,255,255,0.22)"; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(p.x, zy); c.lineTo(p.x + p.w, zy); c.stroke();
+    c.strokeStyle = "rgba(0,0,0,0.35)"; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(p.x, zy + 5); c.lineTo(p.x + p.w, zy + 5); c.stroke();
+    // bottom gusset curve
+    c.strokeStyle = "rgba(0,0,0,0.28)"; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(p.x + 20, p.y + p.h * 0.925); c.quadraticCurveTo(p.cx, p.y + p.h * 0.965, p.x + p.w - 20, p.y + p.h * 0.925); c.stroke();
+    c.restore();
+
+    // shading & gloss over the whole pouch
+    c.save(); c.clip(path);
+    var edge = c.createLinearGradient(p.x, 0, p.x + p.w, 0);
+    edge.addColorStop(0, "rgba(0,0,0,0.55)"); edge.addColorStop(0.06, "rgba(0,0,0,0.18)");
+    edge.addColorStop(0.14, "rgba(255,255,255,0.10)"); edge.addColorStop(0.5, "rgba(255,255,255,0)");
+    edge.addColorStop(0.86, "rgba(255,255,255,0.08)"); edge.addColorStop(0.95, "rgba(0,0,0,0.22)"); edge.addColorStop(1, "rgba(0,0,0,0.6)");
+    c.fillStyle = edge; c.fillRect(p.x, p.y, p.w, p.h);
+
+    var glossStrength = { black: 0.20, silver: 0.42, holo: 0.38, kraft: 0.12, white: 0.34 }[state.finish];
+    // diagonal gloss bands
+    c.globalCompositeOperation = "screen";
+    var gl = c.createLinearGradient(p.x, p.y, p.x + p.w, p.y + p.h * 0.6);
+    gl.addColorStop(0.00, "rgba(255,255,255,0)");
+    gl.addColorStop(0.22, "rgba(255,255,255,0)");
+    gl.addColorStop(0.30, "rgba(255,255,255," + glossStrength + ")");
+    gl.addColorStop(0.36, "rgba(255,255,255," + glossStrength * 0.25 + ")");
+    gl.addColorStop(0.40, "rgba(255,255,255,0)");
+    gl.addColorStop(0.62, "rgba(255,255,255,0)");
+    gl.addColorStop(0.67, "rgba(255,255,255," + glossStrength * 0.55 + ")");
+    gl.addColorStop(0.70, "rgba(255,255,255,0)");
+    gl.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = gl; c.fillRect(p.x, p.y, p.w, p.h);
+
+    if (state.finish === "holo" || state.finish === "silver") {
+      var rb = c.createLinearGradient(p.x, p.y + p.h, p.x + p.w, p.y);
+      rb.addColorStop(0, "rgba(255,80,200,0)"); rb.addColorStop(0.35, "rgba(80,220,255," + (state.finish === "holo" ? 0.22 : 0.07) + ")");
+      rb.addColorStop(0.5, "rgba(255,240,120," + (state.finish === "holo" ? 0.2 : 0.06) + ")"); rb.addColorStop(0.65, "rgba(200,120,255," + (state.finish === "holo" ? 0.22 : 0.07) + ")");
+      rb.addColorStop(1, "rgba(255,80,200,0)");
+      c.fillStyle = rb; c.fillRect(p.x, p.y, p.w, p.h);
+    }
+    c.globalCompositeOperation = "source-over";
+    // vertical foil streaks
+    c.globalAlpha = state.finish === "kraft" ? 0.05 : 0.10;
+    for (var s = 0; s < 9; s++) {
+      var sx = p.x + p.w * (0.08 + s * 0.1) + ((s * 37) % 20);
+      var st = c.createLinearGradient(sx, 0, sx + 14, 0);
+      st.addColorStop(0, "rgba(255,255,255,0)"); st.addColorStop(0.5, "rgba(255,255,255,0.9)"); st.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = st; c.fillRect(sx, p.y, 14, p.h);
+    }
+    c.globalAlpha = 1;
+    // top & bottom vignette
+    var vg = c.createLinearGradient(0, p.y, 0, p.y + p.h);
+    vg.addColorStop(0, "rgba(255,255,255,0.10)"); vg.addColorStop(0.1, "rgba(0,0,0,0)"); vg.addColorStop(0.9, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.35)");
+    c.fillStyle = vg; c.fillRect(p.x, p.y, p.w, p.h);
+    c.restore();
+
+    // rim highlight
+    c.save();
+    c.strokeStyle = "rgba(255,255,255,0.22)"; c.lineWidth = 2.5; c.stroke(path);
+    c.restore();
+
+    // reflection
+    c.save();
+    c.translate(0, (p.y + p.h) * 2 + 14);
+    c.scale(1, -1);
+    c.clip(path);
+    c.drawImage(bagSnapshot(c), 0, 0);
+    c.restore();
+    // fade the reflection into the studio floor (repaint the background, fading in downwards)
+    var fadeTop = p.y + p.h + 4;
+    for (var fy = fadeTop; fy < H; fy += 3) {
+      var t = Math.min(1, (fy - fadeTop) / 80);
+      var alpha = 0.7 + 0.3 * t;
+      c.save();
+      c.beginPath(); c.rect(0, fy, W, 3); c.clip();
+      c.globalAlpha = alpha;
+      paintBackground(c);
+      c.restore();
+    }
+
+    c.restore(); // angle transform
+
+    // small corner watermark credit on the scene
+    if (withWatermark && wmLogo) {
+      var lw = 170, lh = lw * wmLogo.height / wmLogo.width;
+      c.save(); c.globalAlpha = 0.85; c.drawImage(wmLogo, W - lw - 26, H - lh - 22, lw, lh); c.restore();
+    }
+  }
+
+  var snap = null;
+  function bagSnapshot(c) {
+    // copy current canvas for reflection
+    if (!snap) { snap = document.createElement("canvas"); snap.width = W; snap.height = H; }
+    snap.getContext("2d").clearRect(0, 0, W, H);
+    snap.getContext("2d").drawImage(c.canvas, 0, 0);
+    return snap;
+  }
+
+  function drawSeal(c, p, y, h, top) {
+    var g = c.createLinearGradient(p.x, 0, p.x + p.w, 0);
+    var base = finishBase();
+    g.addColorStop(0, shade(base, -0.35)); g.addColorStop(0.5, shade(base, 0.08)); g.addColorStop(1, shade(base, -0.4));
+    c.fillStyle = g; c.fillRect(p.x, y, p.w, h);
+    c.strokeStyle = state.finish === "black" ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.10)";
+    c.lineWidth = 2;
+    for (var yy = y + 6; yy < y + h - 3; yy += 7) { c.beginPath(); c.moveTo(p.x, yy); c.lineTo(p.x + p.w, yy); c.stroke(); }
+    c.fillStyle = "rgba(0,0,0,0.25)";
+    if (top) c.fillRect(p.x, y + h - 3, p.w, 3); else c.fillRect(p.x, y, p.w, 3);
+  }
+  function shade(hex, amt) {
+    var n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    function f(v) { return Math.round(amt >= 0 ? v + (255 - v) * amt : v * (1 + amt)); }
+    return "rgb(" + f(r) + "," + f(g) + "," + f(b) + ")";
+  }
+
+  /* ---------- render ---------- */
+  var raf = 0;
+  function render() {
+    if (raf) return;
+    raf = requestAnimationFrame(function () {
+      raf = 0;
+      buildDesign();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      drawScene(ctx, state.watermark);
+      updateMeta();
+    });
+  }
+  function renderNow() {
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    buildDesign();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    drawScene(ctx, state.watermark);
+    updateMeta();
+  }
+  function updateMeta() {
+    var name = state.mode === "ai" ? "AI artwork" : state.bgName;
+    if (state.tab === "logo" && state.logo && state.mode !== "full") name += " + your logo";
+    $("stage-meta").textContent = name + " · " + FINISH_NAMES[state.finish] + " · " + (state.size === "large" ? "Large" : "Small") + " · " + (state.view === "angle" ? "Angle view" : "Front view");
+    bag.classList.toggle("can-drag", state.tab === "logo" && !!state.logo && state.mode !== "full");
+  }
+
+  function autoPickFinish() {
+    if (!state.autoFinish) { $("finish-ai").hidden = true; return null; }
+    buildDesign();
+    var a = analyse(design);
+    var pick = pickFinish(a);
+    state.finish = pick.finish; state.aiPicked = true;
+    syncFinishButtons();
+    $("finish-ai").hidden = false;
+    return pick;
+  }
+  function syncFinishButtons() {
+    document.querySelectorAll("#finishes button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.finish === state.finish)); });
+  }
+
+  /* ---------- logo handling ---------- */
+  function setLogo(img, name) {
+    state.logo = img; state.logoClean = null;
+    state.logoX = 0.5; state.logoY = 0.42;
+    var s = logoSize(img);
+    // wide logos get a bit wider placement
+    state.logoScale = s.w / s.h > 2.2 ? 0.62 : 0.42;
+    $("logo-size").value = Math.round(state.logoScale * 100);
+    $("logo-size-out").textContent = Math.round(state.logoScale * 100) + "%";
+    var thumb = $("logo-thumb");
+    thumb.innerHTML = "";
+    var t = document.createElement("img"); t.src = img.src; t.alt = ""; thumb.appendChild(t);
+    $("logo-label").textContent = name || "Your logo";
+    $("logo-place-step").classList.remove("is-disabled");
+    if (state.mode === "full") { state.mode = state.bg && state.bgIsAI ? "ai" : "sample"; }
+    var pick = autoPickFinish();
+    render();
+    var n = ["Your logo was centred and sized automatically."];
+    if (pick) n.push("The finish was auto-picked: " + FINISH_NAMES[pick.finish] + ", because of " + pick.why + ".");
+    n.push("The AI LABELS watermark is laid over the design.");
+    setNotes(n);
+  }
+
+  $("logo-file").addEventListener("change", function (e) {
+    var f = e.target.files && e.target.files[0]; if (!f) return;
+    fileToImage(f).then(function (r) { setLogo(r.img, f.name); }, function (err) { showToast(err.message); });
+    e.target.value = "";
+  });
+  $("logo-sample").addEventListener("click", function () {
+    loadImage("assets/logo.webp").then(function (im) {
+      // trim transparent border
+      var c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      var x = c.getContext("2d"); x.drawImage(im, 0, 0);
+      var t = trimTransparent(c);
+      var out = new Image(); out.onload = function () { setLogo(out, "Sample logo (AI LABELS)"); }; out.src = t.toDataURL("image/png");
+    });
+  });
+  function trimTransparent(c) {
+    var x = c.getContext("2d", { willReadFrequently: true });
+    var d = x.getImageData(0, 0, c.width, c.height).data;
+    var minX = c.width, minY = c.height, maxX = 0, maxY = 0;
+    for (var y = 0; y < c.height; y++) for (var xx = 0; xx < c.width; xx++) {
+      if (d[(y * c.width + xx) * 4 + 3] > 24) { if (xx < minX) minX = xx; if (xx > maxX) maxX = xx; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    }
+    if (maxX <= minX) return c;
+    var o = document.createElement("canvas"); o.width = maxX - minX + 1; o.height = maxY - minY + 1;
+    o.getContext("2d").drawImage(c, minX, minY, o.width, o.height, 0, 0, o.width, o.height);
+    return o;
+  }
+  $("logo-removebg").addEventListener("change", function (e) {
+    state.removeWhite = e.target.checked;
+    if (state.logo) {
+      var l = currentLogo();
+      var thumb = $("logo-thumb").querySelector("img");
+      if (thumb) thumb.src = state.removeWhite ? l.toDataURL("image/png") : state.logo.src;
+    }
+    render();
+  });
+
+  // drag & drop
+  [["logo-drop", "logo"], ["design-drop", "design"]].forEach(function (pair) {
+    var el = $(pair[0]);
+    ["dragenter", "dragover"].forEach(function (ev) { el.addEventListener(ev, function (e) { e.preventDefault(); el.classList.add("over"); }); });
+    ["dragleave", "drop"].forEach(function (ev) { el.addEventListener(ev, function (e) { e.preventDefault(); el.classList.remove("over"); }); });
+    el.addEventListener("drop", function (e) {
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (!f) return;
+      fileToImage(f).then(function (r) {
+        if (pair[1] === "logo") setLogo(r.img, f.name); else setFullDesign(r.img, f.name);
+      }, function (err) { showToast(err.message); });
+    });
+  });
+
+  /* logo placement controls */
+  document.querySelectorAll(".mylar-pad button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var m = b.dataset.move, step = 0.04;
+      if (m === "up") state.logoY -= step;
+      if (m === "down") state.logoY += step;
+      if (m === "left") state.logoX -= step;
+      if (m === "right") state.logoX += step;
+      if (m === "centre") { state.logoX = 0.5; state.logoY = 0.42; }
+      state.logoX = Math.max(0.08, Math.min(0.92, state.logoX));
+      state.logoY = Math.max(0.06, Math.min(0.92, state.logoY));
+      render();
+    });
+  });
+  $("logo-size").addEventListener("input", function (e) {
+    state.logoScale = Number(e.target.value) / 100;
+    $("logo-size-out").textContent = e.target.value + "%";
+    render();
+  });
+
+  // drag logo on the bag (approximate mapping through the print area)
+  var drag = null;
+  function canvasPoint(e) {
+    var r = bag.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+  }
+  function toDesign(pt) {
+    var pr = printRect(pouchGeom());
+    var u = (pt.x - pr.x) / pr.w, v = (pt.y - pr.y) / pr.h;
+    if (state.view === "angle") {
+      // undo shear used for the angle view (approx)
+      var cy = pouchGeom().y + pouchGeom().h / 2, cx = pouchGeom().cx;
+      var yy = pt.y, xx = pt.x + 0.06 * (yy - cy);
+      u = (xx - pr.x) / (pr.w * 0.98); v = (yy - pr.y) / pr.h;
+    }
+    return { u: u, v: v };
+  }
+  bag.addEventListener("pointerdown", function (e) {
+    if (!(state.tab === "logo" && state.logo && state.mode !== "full")) return;
+    var d = toDesign(canvasPoint(e));
+    var r = logoRect(); if (!r) return;
+    var lx = d.u * DW, ly = d.v * DH;
+    var pad = 30;
+    if (lx < r.x - pad || lx > r.x + r.w + pad || ly < r.y - pad || ly > r.y + r.h + pad) return;
+    drag = { du: state.logoX - d.u, dv: state.logoY - d.v };
+    bag.setPointerCapture(e.pointerId);
+    bag.classList.add("dragging");
+    e.preventDefault();
+  });
+  bag.addEventListener("pointermove", function (e) {
+    if (!drag) return;
+    var d = toDesign(canvasPoint(e));
+    state.logoX = Math.max(0.08, Math.min(0.92, d.u + drag.du));
+    state.logoY = Math.max(0.06, Math.min(0.92, d.v + drag.dv));
+    render();
+  });
+  function endDrag() { drag = null; bag.classList.remove("dragging"); }
+  bag.addEventListener("pointerup", endDrag);
+  bag.addEventListener("pointercancel", endDrag);
+
+  /* ---------- full design upload & samples ---------- */
+  function setFullDesign(img, name) {
+    state.bg = img; state.bgName = name || "Your design"; state.mode = "full"; state.bgIsAI = false;
+    $("design-label").textContent = state.bgName;
+    document.querySelectorAll("#samples button").forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
+    var pick = autoPickFinish();
+    render();
+    var n = ["Your design was auto-fitted and centred on the pouch."];
+    if (pick) n.push("The finish was auto-picked: " + FINISH_NAMES[pick.finish] + ", because of " + pick.why + ".");
+    setNotes(n);
+  }
+  $("design-file").addEventListener("change", function (e) {
+    var f = e.target.files && e.target.files[0]; if (!f) return;
+    fileToImage(f).then(function (r) { setFullDesign(r.img, f.name); }, function (err) { showToast(err.message); });
+    e.target.value = "";
+  });
+  $("design-fill").addEventListener("change", function (e) { state.fill = e.target.checked; render(); });
+
+  function buildSamples() {
+    var box = $("samples");
+    SAMPLES.forEach(function (s, i) {
+      var b = document.createElement("button"); b.type = "button"; b.dataset.index = i; b.setAttribute("aria-pressed", "false");
+      var im = document.createElement("img"); im.src = s.src; im.alt = ""; im.loading = "lazy";
+      var t = document.createElement("span"); t.textContent = s.name;
+      b.appendChild(im); b.appendChild(t);
+      b.addEventListener("click", function () { useSample(i, true); });
+      box.appendChild(b);
+    });
+    var chips = $("prompt-chips");
+    PROMPT_IDEAS.forEach(function (p) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = p;
+      b.addEventListener("click", function () { $("prompt").value = p; $("prompt").focus(); });
+      chips.appendChild(b);
+    });
+  }
+  function useSample(i, fromTab) {
+    var s = SAMPLES[i];
+    return loadImage(s.src).then(function (im) {
+      state.bg = im; state.bgName = "Sample: " + s.name; state.bgIsAI = false;
+      if (fromTab) state.mode = "full"; else if (state.mode !== "ai") state.mode = "sample";
+      document.querySelectorAll("#samples button").forEach(function (b) { b.setAttribute("aria-pressed", String(fromTab && Number(b.dataset.index) === i)); });
+      var pick = autoPickFinish();
+      render();
+      return pick;
+    });
+  }
+
+  /* ---------- AI generation ---------- */
+  var loadingTimers = [], loadingTick = 0;
+  function setLoading(on, text) {
+    $("loading").hidden = !on;
+    if (text) $("loading-text").textContent = text;
+    $("generate").disabled = on;
+    loadingTimers.forEach(clearTimeout); loadingTimers = [];
+    clearInterval(loadingTick);
+    if (on) {
+      var t0 = Date.now();
+      $("loading-bar").style.width = "4%";
+      var steps = [
+        [1200, "AI generating artwork…"],
+        [8000, "AI is painting your artwork. This usually takes about a minute."],
+        [25000, "Still working. Your logo will be placed automatically when it's ready."],
+        [45000, "Almost there. Thanks for waiting."],
+        [70000, "Taking a bit longer than usual. If it isn't ready by 90 seconds, a built-in design will be used."]
+      ];
+      steps.forEach(function (st) { loadingTimers.push(setTimeout(function () { $("loading-text").textContent = st[1]; }, st[0])); });
+      loadingTick = setInterval(function () {
+        var el = (Date.now() - t0) / 1000;
+        $("loading-bar").style.width = Math.min(92, 4 + el / AI_TIMEOUT_MS * 100 * 0.9) + "%";
+        $("loading-time").textContent = Math.floor(el) + " s";
+      }, 500);
+      $("loading-time").textContent = "0 s";
+    } else {
+      $("loading-bar").style.width = "100%";
+    }
+  }
+
+  function blobToImage(blob) {
+    var obj = URL.createObjectURL(blob);
+    return loadImage(obj).then(function (im) { setTimeout(function () { URL.revokeObjectURL(obj); }, 10000); return im; });
+  }
+  function b64ToBlob(b64, type) {
+    var bin = atob(b64), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: type || "image/webp" });
+  }
+  function withTimeout(promise, ms, ctrl) {
+    return new Promise(function (resolve, reject) {
+      var t = setTimeout(function () { if (ctrl) ctrl.abort(); reject(Object.assign(new Error("timeout"), { name: "AbortError" })); }, ms);
+      promise.then(function (v) { clearTimeout(t); resolve(v); }, function (e) { clearTimeout(t); reject(e); });
+    });
+  }
+
+  var AI_TIMEOUT_MS = 90000;
+
+  function genGrexlabs(prompt) {
+    var full = "seamless decorative pattern background inspired by: " + prompt + ". Flat illustration, rich colours, edge to edge texture, no packaging, no bag, no pouch, no product, no text, no letters, no watermark";
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var req = fetch("https://www.grexlabs.in/api/v1/images/generations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: full, n: 1, size: "768x1024", response_format: "b64_json" }),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      if (!res.ok) throw new Error("GrexLabs HTTP " + res.status);
+      return res.json();
+    }).then(function (j) {
+      var d = j && j.data && j.data[0];
+      if (!d) throw new Error("no image");
+      if (d.b64_json) return blobToImage(b64ToBlob(d.b64_json));
+      if (d.url) return fetch(d.url).then(function (r) { if (!r.ok) throw new Error("image HTTP " + r.status); return r.blob(); }).then(blobToImage);
+      throw new Error("no image");
+    }).then(function (im) { return { img: im, service: "GrexLabs AI" }; });
+    return withTimeout(req, AI_TIMEOUT_MS, ctrl);
+  }
+
+  function generateAI() {
+    var prompt = $("prompt").value.trim();
+    $("ai-error").hidden = true;
+    if (!prompt) { $("prompt").focus(); showToast("Describe your packaging first, e.g. luxury gold candy packaging."); return; }
+    setLoading(true, "AI generating mockup…");
+    genGrexlabs(prompt)
+      .then(function (result) {
+        $("loading-text").textContent = state.logo ? "Placing your logo…" : "Putting it on the bag…";
+        $("loading-bar").style.width = "95%";
+        state.bg = result.img; state.bgIsAI = true; state.mode = "ai";
+        state.bgName = "AI artwork";
+        state.aiService = result.service;
+        if (state.tab !== "logo") selectTab("logo");
+        document.querySelectorAll("#samples button").forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
+        buildTaglines(prompt);
+        var pick = autoPickFinish();
+        setTimeout(function () {
+          setLoading(false);
+          render();
+          var n = ["AI created the artwork from your description (" + result.service + ")."];
+          if (state.logo) n.push("Your logo was centred and sized automatically.");
+          else n.push("Upload your logo to place it on this artwork.");
+          if (pick) n.push("The finish was auto-picked: " + FINISH_NAMES[pick.finish] + ", because of " + pick.why + ".");
+          n.push("The AI LABELS watermark is laid over the design.");
+          setNotes(n);
+          showToast("Your AI design is on the bag.");
+        }, 450);
+      })
+      .catch(function (err) {
+        var timedOut = err && err.name === "AbortError";
+        applyBuiltIn(timedOut
+          ? "The AI image service took longer than 90 seconds"
+          : "The AI image service didn't respond", true);
+      });
+  }
+
+  function matchingSample(prompt) {
+    var p = (prompt || "").toLowerCase();
+    return /coffee|kraft|tea|chocolate|cocoa/.test(p) ? 1 : /bath|pastel|beauty|spa|lavender|holo|soap|cosmetic/.test(p) ? 2 : 0;
+  }
+
+  function applyBuiltIn(reason, auto) {
+    $("ai-error").hidden = true;
+    var i = matchingSample($("prompt").value);
+    return useSample(i, false).then(function (pick) {
+      state.mode = "sample";
+      state.bgIsAI = false;
+      if (state.tab !== "logo") selectTab("logo");
+      buildTaglines($("prompt").value);
+      setLoading(false);
+      render();
+      var n = [reason + ", so the built-in “" + SAMPLES[i].name + "” design was used as the artwork instead. It is not AI-generated."];
+      if (state.logo) n.push("Your logo was centred and sized automatically.");
+      if (pick) n.push("The finish was auto-picked: " + FINISH_NAMES[pick.finish] + ", because of " + pick.why + ".");
+      n.push("The AI LABELS watermark is laid over the design.");
+      setNotes(n);
+      showToast("AI unavailable. Showing a built-in design instead.");
+    });
+  }
+  $("generate").addEventListener("click", generateAI);
+  $("ai-retry").addEventListener("click", generateAI);
+  $("ai-fallback").addEventListener("click", function () {
+    applyBuiltIn("You chose a built-in design", false);
+  });
+  $("prompt").addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); generateAI(); } });
+
+  /* ---------- taglines (keyword based) ---------- */
+  function buildTaglines(prompt) {
+    var p = (prompt || "").toLowerCase();
+    var list;
+    if (/candy|sweet|chocolate|snack/.test(p)) list = ["A little luxury in every bite", "Unwrap the gold", "Sweet moments, made golden"];
+    else if (/coffee|tea|roast|brew/.test(p)) list = ["Freshly roasted, boldly brewed", "Wake up to something special", "Small batch. Big flavour."];
+    else if (/bath|spa|beauty|lavender|skin|soap/.test(p)) list = ["Relax. Soothe. Glow.", "Your moment of calm", "Pure care, beautifully packed"];
+    else if (/pet|dog|cat/.test(p)) list = ["Made for happy tails", "Tasty treats, happy pets", "Loved by pets"];
+    else if (/protein|fitness|gym|energy|sport/.test(p)) list = ["Fuel your next level", "Power in every serving", "Train hard. Recover smart."];
+    else if (/luxur|gold|premium/.test(p)) list = ["Crafted for the finest moments", "Premium by design", "Luxury, sealed in"];
+    else list = ["Made to stand out", "Freshness sealed in", "Designed for your brand"];
+    var box = $("taglines"); box.innerHTML = "";
+    list.forEach(function (t) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = t; b.setAttribute("aria-pressed", String(state.tagline === t));
+      b.addEventListener("click", function () {
+        state.tagline = state.tagline === t ? "" : t;
+        box.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", String(o.textContent === state.tagline)); });
+        render();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  /* ---------- tabs ---------- */
+  function selectTab(tab) {
+    state.tab = tab;
+    var logo = tab === "logo";
+    $("tab-logo").setAttribute("aria-selected", String(logo));
+    $("tab-full").setAttribute("aria-selected", String(!logo));
+    $("tab-logo").tabIndex = logo ? 0 : -1;
+    $("tab-full").tabIndex = logo ? -1 : 0;
+    $("panel-logo").hidden = !logo;
+    $("panel-full").hidden = logo;
+    if (!logo) {
+      if (state.mode !== "full") {
+        // show current artwork as the full design; sample buttons stay available
+        state.prevMode = state.mode;
+        state.mode = "full";
+      }
+    } else if (state.mode === "full" && state.prevMode) {
+      state.mode = state.prevMode; state.prevMode = null;
+    }
+    render();
+  }
+  $("tab-logo").addEventListener("click", function () { selectTab("logo"); });
+  $("tab-full").addEventListener("click", function () { selectTab("full"); });
+  document.querySelector(".mylar-tabs").addEventListener("keydown", function (e) {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") { selectTab(state.tab === "logo" ? "full" : "logo"); $(state.tab === "logo" ? "tab-logo" : "tab-full").focus(); }
+  });
+
+  /* ---------- bag options ---------- */
+  $("finishes").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-finish]"); if (!b) return;
+    state.finish = b.dataset.finish; state.autoFinish = false; $("auto-finish").checked = false;
+    $("finish-ai").hidden = true;
+    syncFinishButtons(); render();
+  });
+  $("auto-finish").addEventListener("change", function (e) {
+    state.autoFinish = e.target.checked;
+    if (state.autoFinish) autoPickFinish(); else $("finish-ai").hidden = true;
+    render();
+  });
+  $("sizes").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-size]"); if (!b) return;
+    state.size = b.dataset.size;
+    $("sizes").querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+    render();
+  });
+  $("views").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-view]"); if (!b) return;
+    state.view = b.dataset.view;
+    $("views").querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+    render();
+  });
+  $("watermark").addEventListener("change", function (e) { state.watermark = e.target.checked; render(); });
+
+  /* ---------- download ---------- */
+  $("download").addEventListener("click", function () {
+    renderNow();
+    var out = document.createElement("canvas"); out.width = W; out.height = H;
+    var o = out.getContext("2d");
+    var keep = state.watermark;
+    buildDesign();
+    drawScene(o, true); // watermark always baked into the download
+    state.watermark = keep;
+    renderNow();
+    out.toBlob(function (blob) {
+      if (!blob) { showToast("Download failed. Please try again."); return; }
+      var a = document.createElement("a");
+      var url = URL.createObjectURL(blob);
+      a.href = url; a.download = "ai-labels-mylar-preview.png";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      showToast("Preview downloaded with the AI LABELS watermark.");
+    }, "image/png");
+  });
+
+  /* ---------- init ---------- */
+  buildSamples();
+  buildTaglines("");
+  $("logo-place-step").classList.add("is-disabled");
+  Promise.all([
+    loadImage("assets/logo.webp").then(function (im) {
+      var c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      c.getContext("2d").drawImage(im, 0, 0);
+      wmLogo = trimTransparent(c);
+    }),
+    useSample(0, false),
+    document.fonts && document.fonts.load ? document.fonts.load("700 58px Sora").catch(function () {}) : Promise.resolve()
+  ]).then(function () { renderNow(); }, function () { renderNow(); });
+
+  // debug hook for testing
+  window.__mylar = { state: state, renderNow: renderNow, design: design, art: art };
+})();
