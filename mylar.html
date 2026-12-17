@@ -227,6 +227,20 @@
                 </div>
               </fieldset>
             </div>
+            <div class="mylar-back-design" id="back-design">
+              <p class="mylar-back-title">Back design</p>
+              <p class="hint" id="back-status">Using the standard back label (logo, details, barcode). Upload your own back artwork, or let AI LABELS design the back.</p>
+              <div class="mylar-row">
+                <label class="btn btn-ghost btn-small mylar-filebtn" for="back-file">Upload back design</label>
+                <input id="back-file" type="file" accept="image/png,image/jpeg,image/webp,image/*" hidden>
+                <button class="btn btn-primary btn-small" id="back-ai" type="button">&#10024; AI design the back</button>
+                <button class="btn btn-ghost btn-small" id="back-reset" type="button" hidden>Use standard back</button>
+              </div>
+              <label class="field" for="back-prompt">
+                <span>Describe the back design (optional)</span>
+                <input id="back-prompt" type="text" maxlength="300" placeholder="Leave empty to match your front description" autocomplete="off">
+              </label>
+            </div>
             <div class="mylar-back-fields" id="back-fields" hidden>
               <label class="field" for="back-desc">
                 <span>Back: product description</span>
@@ -331,6 +345,6 @@
   <script src="js/qrcode.js"></script>
   <script src="js/main.js"></script>
   <script src="js/mylar-endpoint.js"></script>
-  <script src="js/mylar.js?v=ailabels1"></script>
+  <script src="js/mylar.js?v=ailabels2"></script>
 </body>
 </html>

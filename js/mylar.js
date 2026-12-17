@@ -50,7 +50,10 @@
     view: "front",
     watermark: true,
     promptText: "",
-    backDetails: ""
+    backDetails: "",
+    backCustom: null,        // uploaded or AI-made back artwork (replaces the standard back label)
+    backCustomKind: ""       // "upload" | "ai"
+  
   };
 
   var logoImg = new Image();
@@ -320,6 +323,11 @@
 
   function buildBackDesign() {
     var x = bctx;
+    if (state.backCustom) {
+      x.clearRect(0, 0, DW, DH);
+      drawCover(x, state.backCustom, true);
+      return;
+    }
     x.clearRect(0, 0, DW, DH);
     // same artwork, toned down
     x.drawImage(design, 0, 0);
@@ -1203,7 +1211,34 @@
     setTimeout(function () { $("ai-pass-input").focus(); }, 50);
   }
 
+  var aiTarget = "front";   // "front" | "back": which side the next AI generation goes on
+  var backPromptUsed = "";
+
+  function setBackCustom(img, kind) {
+    state.backCustom = img; state.backCustomKind = kind;
+    $("back-reset").hidden = false;
+    $("back-status").textContent = (kind === "ai" ? "AI LABELS back design is on the bag." : "Your uploaded back design is on the bag.") + " It shows in the Back, Both and 3D views and in downloads.";
+    if (state.view !== "back" && state.view !== "both" && state.view !== "3d") setView("back");
+    render();
+  }
+  function setView(v) {
+    state.view = v;
+    $("views").querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", String(o.dataset.view === v)); });
+    if (state.view === "3d") enter3D(); else leave3D();
+    syncBackFields();
+    render();
+  }
+  function generateBackAI() {
+    aiTarget = "back";
+    backPromptUsed = $("back-prompt").value.trim() || $("prompt").value.trim();
+    $("ai-error").hidden = true;
+    if (!backPromptUsed) { $("back-prompt").focus(); showToast("Describe the back design, or describe your packaging above first."); return; }
+    if (!getPw()) { showPasswordBox(""); return; }
+    runGeneration(backPromptUsed);
+  }
+
   function generateAI() {
+    aiTarget = "front";
     var prompt = $("prompt").value.trim();
     $("ai-error").hidden = true;
     if (!prompt) { $("prompt").focus(); showToast("Describe your packaging first, e.g. luxury gold candy packaging."); return; }
@@ -1217,7 +1252,7 @@
     setPw(v);
     $("ai-pass").hidden = true;
     $("ai-pass-msg").hidden = true;
-    generateAI();
+    if (aiTarget === "back") generateBackAI(); else generateAI();
   }
 
   function runGeneration(prompt) {
@@ -1239,6 +1274,15 @@
         if (proxyFailed && result.service === "GrexLabs AI") result.note = "Created by AI LABELS.";
         $("loading-text").textContent = state.logo ? "Placing your logo…" : "Putting it on the bag…";
         $("loading-bar").style.width = "95%";
+        if (aiTarget === "back") {
+          setTimeout(function () {
+            setLoading(false);
+            setBackCustom(result.img, "ai");
+            setNotes(["Created by AI LABELS.", "The AI back design is on the back of the bag.", "The AI LABELS watermark is laid over the design."]);
+            showToast("Your AI back design is on the bag.");
+          }, 450);
+          return;
+        }
         state.bg = result.img; state.bgIsAI = true; state.mode = "ai";
         state.bgName = "AI artwork";
         state.aiService = result.service;
@@ -1291,7 +1335,24 @@
   $("ai-pass-cancel").addEventListener("click", function () { $("ai-pass").hidden = true; });
 
   $("generate").addEventListener("click", generateAI);
-  $("ai-retry").addEventListener("click", generateAI);
+  $("ai-retry").addEventListener("click", function () { if (aiTarget === "back") generateBackAI(); else generateAI(); });
+  $("back-ai").addEventListener("click", generateBackAI);
+  $("back-file").addEventListener("change", function (e) {
+    var f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    fileToImage(f).then(function (r) {
+      setBackCustom(r.img, "upload");
+      setNotes(["Your back design was auto-fitted to the back of the pouch.", "The AI LABELS watermark is laid over the design."]);
+      showToast("Your back design is on the bag.");
+    }, function (err) { showToast(err.message); });
+  });
+  $("back-reset").addEventListener("click", function () {
+    state.backCustom = null; state.backCustomKind = "";
+    $("back-reset").hidden = true;
+    $("back-status").textContent = "Using the standard back label (logo, details, barcode). Upload your own back artwork, or let AI LABELS design the back.";
+    render();
+  });
   $("ai-fallback").addEventListener("click", function () {
     applyBuiltIn("You chose a built-in design", false);
   });

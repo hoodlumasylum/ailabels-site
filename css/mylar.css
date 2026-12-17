@@ -214,3 +214,11 @@
   .mylar-3d-ctrl #r3d { font-size: 12px; padding: 0 6px; }
   .mylar-3d-hint { font-size: 11px; bottom: 6px; }
 }
+
+/* Back design controls */
+.mylar-back-design { margin: 14px 0; padding: 14px; border: 1px solid rgba(214,178,94,0.45); border-radius: 14px; background: rgba(214,178,94,0.06); }
+.mylar-back-title { margin: 0 0 6px; font-weight: 800; color: #f0cf7a; letter-spacing: 0.02em; }
+.mylar-back-design .hint { margin: 0 0 10px; }
+.mylar-back-design .mylar-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.mylar-filebtn { cursor: pointer; display: inline-flex; align-items: center; }
+#back-file[hidden] { display: none; }
