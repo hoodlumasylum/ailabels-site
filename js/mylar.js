@@ -1,6 +1,6 @@
 /* AI LABELS — Mylar Bag Preview.
    Everything renders in the browser. The only network call is the optional
-   AI artwork via the AI LABELS proxy (OpenAI / ChatGPT image generation), falling back to GrexLabs AI. The user's logo never leaves the device. The user's logo never leaves the device. */
+   AI artwork from a free AI image service (no key). The user's logo never leaves the device. The user's logo never leaves the device. */
 (function () {
   "use strict";
 
@@ -1088,97 +1088,7 @@
   }
 
   var AI_TIMEOUT_MS = 90000;
-  var OPENAI_TIMEOUT_MS = 100000;
-  // Proxy endpoint (holds the OpenAI key server-side). Set in js/mylar-endpoint.js.
-  var OPENAI_PROXY = (typeof window.AILABELS_AI_ENDPOINT === "string" && window.AILABELS_AI_ENDPOINT) || "";
-
-  var PW_KEY = "ailabels-mylar-ai-pass";
-  var PW_OK_KEY = "ailabels-mylar-ai-pass-ok";
-  function getPw() { try { return sessionStorage.getItem(PW_KEY) || ""; } catch (e) { return ""; } }
-  function setPw(v) { try { sessionStorage.removeItem(PW_OK_KEY); if (v) sessionStorage.setItem(PW_KEY, v); else sessionStorage.removeItem(PW_KEY); } catch (e) {} }
-  function pwVerified() { try { return sessionStorage.getItem(PW_OK_KEY) === "1"; } catch (e) { return false; } }
-
-  function genOpenAI(prompt) {
-    // The proxy runs behind tunnels whose addresses change every few minutes; the current list is
-    // published to ai-endpoint.json on the "ai-endpoint" branch. The bundled address is a last resort.
-    var LIST_URL = "https://api.github.com/repos/hoodlumasylum/ailabels-site/contents/ai-endpoint.json?ref=ai-endpoint";
-    var deadline = Date.now() + OPENAI_TIMEOUT_MS;
-    function clean(u) { return String(u || "").replace(/\/+$/, ""); }
-    function fetchT(url, opts, ms) {
-      var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-      opts = opts || {};
-      if (ctrl) opts.signal = ctrl.signal;
-      return withTimeout(fetch(url, opts), ms, ctrl);
-    }
-    function endpoints() {
-      var override = "";
-      try { override = sessionStorage.getItem("ailabels-mylar-endpoint-override") || ""; } catch (e) {}
-      if (override) return Promise.resolve([clean(override)]);
-      return fetchT(LIST_URL + "&t=" + Date.now(), { headers: { Accept: "application/vnd.github.raw" }, cache: "no-store" }, 8000)
-        .then(function (r) { if (!r.ok) throw new Error("list " + r.status); return r.json(); })
-        .then(function (j) {
-          var list = (j && Array.isArray(j.endpoints) ? j.endpoints : [j && j.endpoint]).map(clean).filter(function (u) { return /^https:\/\//.test(u); });
-          if (!list.length) throw new Error("empty list");
-          return list;
-        })
-        .catch(function () { var b = clean(OPENAI_PROXY); return b ? [b] : []; });
-    }
-    function authErr(res) {
-      return res.json().catch(function () { return {}; }).then(function (e) {
-        var code = (e && e.error) || "";
-        if (res.status === 401 || code === "too_many_attempts") code = "wrong_password";
-        throw Object.assign(new Error("proxy HTTP " + res.status + " " + code), { code: code, final: true });
-      });
-    }
-    function start(list, i) {
-      if (i >= list.length) return Promise.reject(new Error("no proxy reachable"));
-      var base = list[i];
-      return fetchT(base + "/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Access-Key": getPw() },
-        body: JSON.stringify({ prompt: prompt })
-      }, 15000).then(function (res) {
-        if (res.status === 202 || res.ok) return res.json().then(function (j) { return { base: base, j: j }; });
-        if (res.status === 401 || res.status === 429 || res.status === 400) return authErr(res);
-        throw new Error("proxy HTTP " + res.status);
-      }).catch(function (err) {
-        if (err && err.final) throw err;
-        return start(list, i + 1);   // that tunnel is down: try the next address
-      });
-    }
-    function poll(base, id, misses) {
-      if (Date.now() > deadline) return Promise.reject(Object.assign(new Error("timeout"), { name: "AbortError" }));
-      return new Promise(function (r) { setTimeout(r, 2000); }).then(function () {
-        return fetchT(base + "/job/" + encodeURIComponent(id), { headers: { "X-Access-Key": getPw() } }, 12000).catch(function () { return null; });
-      }).then(function (res) {
-        if (res && res.status === 401) return authErr(res);
-        if (!res || !res.ok) {
-          // the tunnel may have rotated mid-job: the job lives on the same server, so look up the new address
-          if (misses >= 1) return endpoints().then(function (list) {
-            var next = list.filter(function (u) { return u !== base; })[0] || list[0] || base;
-            return poll(next, id, 0);
-          });
-          return poll(base, id, misses + 1);
-        }
-        return res.json().then(function (s) {
-          if (s.status === "done" && s.image) return s;
-          if (s.status === "error") throw Object.assign(new Error("openai " + s.code), { code: s.code, final: true });
-          return poll(base, id, 0);
-        });
-      });
-    }
-    return endpoints().then(function (list) {
-      if (!list.length) throw new Error("no proxy");
-      return start(list, 0);
-    }).then(function (st) {
-      try { sessionStorage.setItem(PW_OK_KEY, "1"); } catch (e) {}
-      if (st.j && st.j.image) return st.j;
-      if (!st.j || !st.j.job) throw new Error("no job");
-      return poll(st.base, st.j.job, 0);
-    }).then(function (j) {
-      return blobToImage(b64ToBlob(j.image, j.mime || "image/png"));
-    }).then(function (im) { return { img: im, service: "AI LABELS", note: "Created by AI LABELS." }; });
-  }
+  var BACKUP_TIMEOUT_MS = 120000;  // free AI artwork service (no key, called straight from the browser)
 
   function genGrexlabs(prompt) {
     var full = "seamless decorative pattern background inspired by: " + prompt + ". Flat illustration, rich colours, edge to edge texture, no packaging, no bag, no pouch, no product, no text, no letters, no watermark";
@@ -1197,20 +1107,12 @@
       if (d.b64_json) return blobToImage(b64ToBlob(d.b64_json));
       if (d.url) return fetch(d.url).then(function (r) { if (!r.ok) throw new Error("image HTTP " + r.status); return r.blob(); }).then(blobToImage);
       throw new Error("no image");
-    }).then(function (im) { return { img: im, service: "GrexLabs AI", note: "Created by AI LABELS." }; });
-    return withTimeout(req, AI_TIMEOUT_MS, ctrl);
+    }).then(function (im) { return { img: im, service: "AI LABELS", note: "Created by AI LABELS." }; });
+    return withTimeout(req, BACKUP_TIMEOUT_MS, ctrl);
   }
 
   function creditsGone(err) {
     return err && /credit_balance_exhausted|insufficient_quota|billing/.test(String(err.code || "") + " " + String(err.message || ""));
-  }
-
-  function showPasswordBox(msg) {
-    var box = $("ai-pass");
-    box.hidden = false;
-    $("ai-pass-msg").textContent = msg || "";
-    $("ai-pass-msg").hidden = !msg;
-    setTimeout(function () { $("ai-pass-input").focus(); }, 50);
   }
 
   var aiTarget = "front";   // "front" | "back": which side the next AI generation goes on
@@ -1236,7 +1138,6 @@
     backPromptUsed = $("back-prompt").value.trim() || $("prompt").value.trim();
     $("ai-error").hidden = true;
     if (!backPromptUsed) { $("back-prompt").focus(); showToast("Describe the back design, or describe your packaging above first."); return; }
-    if (!getPw()) { showPasswordBox(""); return; }
     runGeneration(backPromptUsed);
   }
 
@@ -1246,36 +1147,19 @@
     var prompt = $("prompt").value.trim();
     $("ai-error").hidden = true;
     if (!prompt) { $("prompt").focus(); showToast("Describe your packaging first, e.g. luxury gold candy packaging."); return; }
-    if (!getPw()) { showPasswordBox(""); return; }
     runGeneration(prompt);
-  }
-
-  function submitPassword() {
-    var v = $("ai-pass-input").value;
-    if (!v) { $("ai-pass-input").focus(); return; }
-    setPw(v);
-    $("ai-pass").hidden = true;
-    $("ai-pass-msg").hidden = true;
-    if (aiTarget === "back") generateBackAI(); else generateAI();
   }
 
   function runGeneration(prompt) {
     setLoading(true, "AI generating mockup…");
-    var proxyFailed = false;
-    var credits = false, rateLimited = false, locked = false;
-    genOpenAI(prompt)
+    genGrexlabs(prompt)
       .catch(function (err) {
-        if (err && err.code === "wrong_password") throw err;
-        if (creditsGone(err)) { credits = true; throw err; }
-        if (err && err.code === "rate_limited") { rateLimited = true; throw err; }
-        // The backup service is only for people whose password the server has already accepted.
-        if (!pwVerified()) { locked = true; throw err; }
-        proxyFailed = true;
-        $("loading-text").textContent = "AI LABELS is busy right now. Trying again…";
-        return genGrexlabs(prompt);
+        // one retry if the free service failed quickly (busy / hiccup); a timeout goes straight to the built-in design
+        if (err && err.name === "AbortError") throw err;
+        $("loading-text").textContent = "AI LABELS is busy for a moment. Trying again…";
+        return new Promise(function (r) { setTimeout(r, 2500); }).then(function () { return genGrexlabs(prompt); });
       })
       .then(function (result) {
-        if (proxyFailed && result.service === "GrexLabs AI") result.note = "Created by AI LABELS.";
         $("loading-text").textContent = state.logo ? "Placing your logo…" : "Putting it on the bag…";
         $("loading-bar").style.width = "95%";
         if (aiTarget === "back") {
@@ -1298,7 +1182,7 @@
         setTimeout(function () {
           setLoading(false);
           render();
-          var n = [result.note || ("AI created the artwork from your description (" + result.service + ").")];
+          var n = [result.note || "Created by AI LABELS."];
           if (state.logo) n.push("Your logo was centred and sized automatically.");
           else n.push("Upload your logo to place it on this artwork.");
           if (pick) n.push("The finish was auto-picked: " + FINISH_NAMES[pick.finish] + ", because of " + pick.why + ".");
@@ -1310,35 +1194,12 @@
       })
       .catch(function (err) {
         setLoading(false);
-        if (err && err.code === "wrong_password") {
-          setPw("");
-          $("ai-pass-input").value = "";
-          showPasswordBox("Wrong password");
-          return;
-        }
-        if (rateLimited) {
-          $("ai-error").hidden = false;
-          $("ai-error-text").textContent = "Too many AI designs in a minute. Wait a moment and try again.";
-          return;
-        }
-        if (locked) {
-          applyBuiltIn("The AI server couldn't be reached", true);
-          return;
-        }
-        if (credits) {
-          $("ai-error").hidden = false;
-          $("ai-error-text").textContent = "AI credits used up — upload your own design instead.";
-          return;
-        }
         var timedOut = err && err.name === "AbortError";
         applyBuiltIn(timedOut
           ? "The AI image services took too long"
           : "The AI image services didn't respond", true);
       });
   }
-  $("ai-pass").addEventListener("submit", function (e) { e.preventDefault(); submitPassword(); });
-  $("ai-pass-input").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); submitPassword(); } });
-  $("ai-pass-cancel").addEventListener("click", function () { $("ai-pass").hidden = true; });
 
   $("generate").addEventListener("click", generateAI);
   $("ai-retry").addEventListener("click", function () { if (aiTarget === "back") generateBackAI(); else generateAI(); });

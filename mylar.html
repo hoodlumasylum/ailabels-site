@@ -12,7 +12,7 @@
   <link rel="manifest" href="site.webmanifest">
   <link rel="preload" href="fonts/Sora.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="css/styles.css">
-  <link rel="stylesheet" href="css/mylar.css?v=ailabels4">
+  <link rel="stylesheet" href="css/mylar.css?v=ailabels5">
 </head>
 <body class="mylar-body">
   <a class="skip" href="#content">Skip to content</a>
@@ -130,18 +130,6 @@
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2l1.5 6.4L20 10l-6.5 1.6L12 18l-1.5-6.4L4 10l6.5-1.6L12 2z"/></svg>
                 <span id="generate-label">Generate with AI</span>
               </button>
-              <form class="mylar-pass" id="ai-pass" hidden autocomplete="off">
-                <label class="field" for="ai-pass-input">
-                  <span>AI password</span>
-                  <input id="ai-pass-input" type="password" autocomplete="off" placeholder="Enter the AI password">
-                </label>
-                <p class="mylar-pass-msg" id="ai-pass-msg" hidden role="alert"></p>
-                <div class="mylar-row">
-                  <button class="btn btn-primary btn-small" id="ai-pass-go" type="submit">Unlock AI</button>
-                  <button class="btn btn-ghost btn-small" id="ai-pass-cancel" type="button">Cancel</button>
-                </div>
-                <p class="hint">The AI generator is password protected. You can still upload your own design or logo without it.</p>
-              </form>
               <div class="mylar-error" id="ai-error" hidden role="alert">
                 <p id="ai-error-text">The AI image service didn't respond.</p>
                 <div class="mylar-row">
@@ -149,7 +137,7 @@
                   <button class="btn btn-ghost btn-small" id="ai-fallback" type="button">Use a built-in design</button>
                 </div>
               </div>
-              <p class="hint">AI artwork is created by AI LABELS. Your description is sent to the AI LABELS server; your logo stays on your device.</p>
+              <p class="hint">AI artwork is created by AI LABELS. Your description is sent to the AI LABELS image service; your logo stays on your device.</p>
             </div>
 
             <div class="mylar-step mylar-history" id="ai-history" hidden>
@@ -363,7 +351,6 @@
   </script>
   <script src="js/qrcode.js"></script>
   <script src="js/main.js"></script>
-  <script src="js/mylar-endpoint.js"></script>
-  <script src="js/mylar.js?v=ailabels4"></script>
+  <script src="js/mylar.js?v=ailabels5"></script>
 </body>
 </html>
